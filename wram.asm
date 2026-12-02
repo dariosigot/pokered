@@ -1,6 +1,13 @@
-
-
 SECTION "WRAM Bank 0", WRAM0
+
+FLAG_AI_SHOULD_SWITCH EQU 0
+FLAG_AI_ACTED_SW_ITEM EQU 1
+FLAG_AI_CANT_USE_MOVE EQU 2
+FLAG_AI_PLYR_MOVE_EFF EQU 3
+FLAG_AI_CUR_MV_STATIC EQU 4
+FLAG_AI_TRAINR_SWITCH EQU 5
+FLAG_AI_PSN_TOXIC_ALG EQU 6
+FLAG_AI_FRC_CNTR_MISS EQU 7
 
 wUnusedC000:: ; c000
 ;joenote - use this for battle ai bit settings and handling other battle flags
@@ -8,7 +15,7 @@ wUnusedC000:: ; c000
 ;bit 1 - if set, ai already acted by switching or using an item this turn
 ;bit 2 - if set, ai can swith or use item but not use a move (only run ai routine 4)
 ;bit 3 - used for AIGetTypeEffectiveness (0 = enemy move effectiveness | 1 = player move effectiveness)
-;bit 4 - if set, current move being handled is a static damaging move 
+;bit 4 - if set, current move being handled is a static damaging move
 ;bit 5 - if set, current ai trainer has ai routine 4 assigned
 ;bit 6 - if set, poison damage algorithm is being called to handle toxic
 ;bit 7 - if set, force Counter to miss (for an opponent hurting itself or its jump kick missing)
@@ -319,7 +326,7 @@ ENDU
 SECTION "wAIPartyMonScores",WRAM0[$cd50]
 
 ;joenote - block of data that holds a score for the switch desireability of each AI trainer mon
-;gets overwritten with zeroes at the end of battle 
+;gets overwritten with zeroes at the end of battle
 wAIPartyMonScores:: ;cd50
     ;8 bytes
     ;-->6 bytes for roster scores
@@ -1860,7 +1867,7 @@ wEventRevealSafariGhostBit0  ; d883 ; bit 0
 wEventRouteD1Trainer0Bit1    ; d883 ; bit 1
     ds 1
 
-SECTION "W_GRASSRATE",WRAMX[$d887],BANK[$1] 
+SECTION "W_GRASSRATE",WRAMX[$d887],BANK[$1]
 
 W_GRASSRATE: ; d887
     ds 1
@@ -2006,6 +2013,7 @@ wTempMoveEnergy       ; dee3 = Temp Buffer for Move Energy
 wTempMovePowerHI      ; dee3 = Temp Move Power 1st Byte
 wTempInitialPalette   ; dee3 = Initial Background Palette (rBGP) during Power Plant Explosion
 wBufferPointerByte1   ; dee3 = Buffer Pointer Byte 01
+wTempCountStatusCond  ; dee3 = Number of Status Cond Icon
     ds 1
 
 wMaxLevel              ; dee4
@@ -2069,7 +2077,7 @@ wBackupDarkMap            ; dee8
 
 ; TODO : Check it! maybe can be dismiss
 ; because "Synchronize" was been moved
-; to OverworldLoop (Not yet in VBlank) 
+; to OverworldLoop (Not yet in VBlank)
 wFlagDisableSynchronizeBit0: ; dee9 ; bit 0 = Disable Synchronize Party
     ds 1
 
@@ -2090,7 +2098,7 @@ SECTION "DenimBuffer",WRAMX[$def0],BANK[$1]
 
 DENIM_BUFFER_LENGHT EQUS "80" ; Number of Byte
 
-UNION 
+UNION
 
 wMoveRelearnerMoveList: ; def0
     ds DENIM_BUFFER_LENGHT

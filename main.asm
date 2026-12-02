@@ -367,25 +367,6 @@ IndexToPokedexAndRestoreD11E:
     pop de
     ret
 
-GoodCopyVideoDataDouble:
-    ld a,[rLCDC]
-    bit 7,a ; is the LCD enabled?
-    jp nz,CopyVideoDataDouble ; if LCD is on,transfer during V-blank
-    ld a,b
-    push hl
-    push de
-    ld h,0
-    ld l,c
-    add hl,hl
-    add hl,hl
-    add hl,hl
-    add hl,hl
-    ld b,h
-    ld c,l
-    pop hl
-    pop de
-    jp FarCopyDataDouble ; if LCD is off,transfer all at once
-
 PlayCryAndDecreaseSkillEnergy:
     call CheckAndDecreaseSkillEnergy
     ld a,[wSkillMonID]
@@ -524,14 +505,6 @@ GoToBottom2:
     ld a,2
 .end
     ld [wCurrentMenuItem],a
-    ret
-
-GetLeftTileOfHPBar:
-    ld a,[wListMenuID] ; Is Party Menu?
-    cp 2               ; ...
-    ld a,$71 ; left of HP bar tile 1
-    ret nz ; NotParty
-    dec a ; $70 ; Energy Symbol in Party Menu
     ret
 
 HandleMenuInputWithWrap:
@@ -1923,8 +1896,6 @@ SetTempInfoForShinyAndGender:
     pop hl
     ret
 
-; Free
-
 SECTION "LoadCurrentMapView",ROM0[$0ca2]
 
 ; this builds a tile map from the tile block map based on the current X/Y coordinates of the player's character
@@ -3031,8 +3002,7 @@ DrawHPBar:
     push hl
     push de
     push bc
-    call GetLeftTileOfHPBar ; ld a,$71 ; left of HP bar tile 1
-    ld [hli],a
+    inc hl ; Old First HP Bar Tile Deleted
     ld a,$62 ; left of HP bar tile 2
     ld [hli],a
     push hl
@@ -3041,12 +3011,7 @@ DrawHPBar:
     ld [hli],a
     dec d
     jr nz,.drawEmptyBarLoop
-    ld a,[$cf94]
-    dec a ; what should the right of HP bar tile be?
-    ld a,$6d ; right of HP bar tile,in status screen and battles
-    jr z,.writeTile
-    dec a ; right of HP bar tile,in pokemon menu
-.writeTile
+    ld a,$6C ; right of HP bar tile
     ld [hl],a
     pop hl
     ld a,e
@@ -3102,6 +3067,8 @@ CheckNewAdventureFlag:
     bit 0,[hl]
     pop hl
     ret
+
+; Free
 
 SECTION "LoadFlippedFrontSpriteByMonIndex",ROM0[$1384]
 
@@ -3361,7 +3328,7 @@ CheckSurfing:
 ; hl = destination address
 ; [$cfb9] = level
 PrintLevel:
-    ld a,$6e ; ":L" tile ID
+    ld a,$EA ; ":L" tile ID
     ld [hli],a
     ld c,2 ; number of digits
     ld a,[$cfb9] ; level
@@ -3370,22 +3337,11 @@ PrintLevel:
 ; if level at least 100,write over the ":L" tile
     dec hl
     inc c ; increment number of digits to 3
-    jr PrintLevelCommon
-
-; prints the level without leaving off ":L" regardless of level
-; INPUT:
-; hl = destination address
-; [$cfb9] = level
-PrintLevelFull:
-    ld a,$6e ; ":L" tile ID
-    ld [hli],a
-    ld c,3 ; number of digits
-    ld a,[$cfb9] ; level
     ; ft
 
 PrintLevelCommon:
-    ld [$d11e],a
     ld de,$d11e
+    ld [de],a
     ld b,$41 ; no leading zeroes,left-aligned,one byte
     jp PrintNumber
 
@@ -3449,6 +3405,8 @@ GetMonHeader:
 
 Tset11_Coll:
     INCBIN "gfx/tilesets/11.tilecoll"
+
+; Free
 
 SECTION "GetPartyMonName2",ROM0[$15b4]
 
@@ -4103,8 +4061,6 @@ PlaceNextChar:
     jp z,Char5D
     cp $55
     jp z,Char55
-    cp $56
-    jp z,Char56
     cp $57
     jp z,Char57
     cp $58
@@ -4170,11 +4126,6 @@ Char54: ; POKé
     ld de,Char54Text
     jr FinishDTE
 
-Char56: ; ……
-    push de
-    ld de,Char56Text
-    jr FinishDTE
-
 Char4A: ; PKMN
     push de
     ld de,Char4AText
@@ -4230,8 +4181,6 @@ Char5EText:
     db "ROCKET@"
 Char54Text:
     db "POKé@"
-Char56Text:
-    db "……@"
 Char5AText:
     db "Enemy @"
 Char4AText:
@@ -4748,7 +4697,25 @@ TextCommandJumpTable:
     dw TextCommand0C
     dw TextCommand0D
 
-; Free
+DrawHUDsAndPrintText:
+    push hl
+    PREDEF_A DrawHUDsAndHPBars
+    ; ft
+
+DHAPTCommon:
+    call Predef
+    pop hl
+    jp PrintText
+
+DrawPlayerHUDAndPrintText:
+    push hl
+    PREDEF_A DrawPlayerHUDAndHPBar
+    jr DHAPTCommon
+
+DrawEnemyHUDAndPrintText:
+    push hl
+    PREDEF_A DrawEnemyHUDAndHPBar
+    jr DHAPTCommon
 
 SECTION "ClearBgMap",ROM0[$1cf0]
 
@@ -7072,7 +7039,7 @@ DisplayRepelWoreOffText:
 
 DisplayStartMenu:
     ld a,BANK(StartMenu_Pokedex)
-    call RoutineForRealGB ; ROM bank 4 
+    call RoutineForRealGB ; ROM bank 4
     ld hl,$cd38 ; DisableDebugWtW_Hack
     res 0,[hl]  ; ...
     ld a,[$d700] ; walking/biking/surfing
@@ -9107,10 +9074,8 @@ RestorePlayerMove:
 
 ; ───────────────────────────────
 
-SECTION "LoadTextBoxTilePatterns",ROM0[$36a0]
-
 ; copies the text box tile patterns into VRAM
-LoadTextBoxTilePatterns: ; 36a0 (0:36a0)
+LoadTextBoxTilePatterns:
     ld a,[rLCDC]
     bit 7,a ; is the LCD enabled?
     jr nz,.lcdEnabled
@@ -9127,7 +9092,7 @@ LoadTextBoxTilePatterns: ; 36a0 (0:36a0)
     jp CopyVideoData ; if LCD is on,transfer during V-blank
 
 ; copies HP bar and status display tile patterns into VRAM
-LoadHpBarAndStatusTilePatterns: ; 36c0 (0:36c0)
+LoadHpBarAndStatusTilePatterns:
     BANKSWITCH_JUMP LoadHpBarAndStatusTilePatterns_
 
 ; Output -> a
@@ -10843,7 +10808,7 @@ GenShinyRandom:
     xor a ; No Shiny a = $00
     ret
 
-GoodCopyVideoData: ; Denim,ExpBar
+GoodCopyVideoData:
     ld a,[rLCDC]
     bit 7,a ; is the LCD enabled?
     jp nz,CopyVideoData ; if LCD is on,transfer during V-blank
@@ -15380,11 +15345,7 @@ FlyWarpDataPtr:
 
 ; ────────────────────────────────
 
-; Free
-
-SECTION "LoadRenameScreen",ROMX[$6596],BANK[$1]
-
-LoadRenameScreen: ; 6596 (1:6596)
+LoadRenameScreen:
     push hl
     ld hl,$d730
     set 6,[hl]
@@ -15475,7 +15436,7 @@ LoadRenameScreen: ; 6596 (1:6596)
     ld a,[W_ISINBATTLE] ; $d057
     and a
     jp z,LoadTextBoxTilePatterns
-    BANKSWITCH_JUMP LoadHudTilePatterns
+    ret
 
 .unknownPointerTable_665e: ; 665e (1:665e)
     dw .asm_65fc
@@ -15623,14 +15584,17 @@ LoadRenameScreen: ; 6596 (1:6596)
     ld [wTopMenuItemX],a ; $cc25
     jp EraseMenuCursor
 
-Func_675b: ; 675b (1:675b)
-    ld de,ED_Tile
+Func_675b:
+    ld de,.ED_Tile
     ld hl,$8f00
     ld bc,$1
     jp CopyVideoDataDouble
-
-ED_Tile: ; 6767 (1:6767)
+.ED_Tile
     INCBIN "gfx/ED_tile.1bpp"
+
+; Free
+
+SECTION "Func_676f",ROMX[$676f],BANK[$1]
 
 Func_676f: ; 676f (1:676f)
     xor a
@@ -15664,10 +15628,10 @@ Func_676f: ; 676f (1:676f)
     jp Delay3
 
 LowerCaseAlphabet: ; 679e (1:679e)
-    db "abcdefghijklmnopqrstuvwxyz ×():;[]",$e1,$e2,"-?!♂♀/",$f2,",¥UPPER CASE@"
+    db "abcdefghijklmnopqrstuvwxyz ×():;[]",$e1,$e2,"-?!♂♀/.,¥UPPER CASE@"
 
 UpperCaseAlphabet: ; 67d6 (1:67d6)
-    db "ABCDEFGHIJKLMNOPQRSTUVWXYZ ×():;[]",$e1,$e2,"-?!♂♀/",$f2,",¥lower case@"
+    db "ABCDEFGHIJKLMNOPQRSTUVWXYZ ×():;[]",$e1,$e2,"-?!♂♀/.,¥lower case@"
 
 Func_680e: ; 680e (1:680e)
     call Func_68eb
@@ -15691,7 +15655,7 @@ Func_680e: ; 680e (1:680e)
 .asm_6835
     ld b,$a
 .asm_6837
-    ld a,$76
+    ld a,"-"
 .asm_6839
     ld [hli],a
     dec b
@@ -15722,7 +15686,7 @@ Func_680e: ; 680e (1:680e)
     FuncCoord 10,3 ; $c3e6
     ld hl,Coord
     add hl,bc
-    ld [hl],$77
+    ld [hl],$D4 ; Upper Arrow
     ret
 
 Func_6871: ; 6871 (1:6871)
@@ -17158,11 +17122,9 @@ DisplayTextBoxID_: ; 72ea (1:72ea)
     ld [$d730],a
     jp UpdateSprites ; move sprites
 
-SECTION "SearchTextBoxTable",ROMX[$734c],BANK[$1]
-
 ; function to search a table terminated with $ff for a byte matching c in increments of de
 ; sets carry flag if a match is found and clears carry flag if not
-SearchTextBoxTable: ; 734c (1:734c)
+SearchTextBoxTable:
     dec de
 .loop
     ld a,[hli]
@@ -17185,7 +17147,7 @@ SearchTextBoxTable: ; 734c (1:734c)
 ; c = width
 ; d = row of upper left corner
 ; e = column of upper left corner
-GetTextBoxIDCoords: ; 735a (1:735a)
+GetTextBoxIDCoords:
     ld a,[hli] ; column of upper left corner
     ld e,a
     ld a,[hli] ; row of upper left corner
@@ -17201,7 +17163,7 @@ GetTextBoxIDCoords: ; 735a (1:735a)
     ret
 
 ; function to load a text address and text coordinates from the TextBoxTextAndCoordTable
-GetTextBoxIDText: ; 7367 (1:7367)
+GetTextBoxIDText:
     ld a,[hli]
     ld e,a
     ld a,[hli]
@@ -17221,7 +17183,7 @@ GetTextBoxIDText: ; 7367 (1:7367)
 ; e = column
 ; OUTPUT:
 ; hl = address of upper left corner of text box
-GetAddressOfScreenCoords: ; 7375 (1:7375)
+GetAddressOfScreenCoords:
     push bc
     ld hl,wTileMap
     ld bc,20
@@ -17240,18 +17202,12 @@ GetAddressOfScreenCoords: ; 7375 (1:7375)
 ; Format:
 ; 00: text box ID
 ; 01-02: function address
-TextBoxFunctionTable: ; 7387 (1:7387)
+TextBoxFunctionTable:
     dbw $13,Func_74ba
     dbw $15,Func_74ea
     dbw $04,SkillMenu
     dbw $03,ChoiceMonSimpleMenu
     db $ff ; terminator
-
-TextBoxCoordTable_Old:
-
-; Some Free Bytes
-
-SECTION "TextBoxTextAndCoordTable",ROMX[$73b0],BANK[$1]
 
 ; Format:
 ; 00: text box ID
@@ -17263,115 +17219,75 @@ SECTION "TextBoxTextAndCoordTable",ROMX[$73b0],BANK[$1]
 ; 07: column of beginning of text
 ; 08: row of beginning of text
 ; table of window positions and corresponding text [key,start column,start row,end column,end row,text pointer [2 bytes],text column,text row]
-TextBoxTextAndCoordTable: ; 73b0 (1:73b0)
-    db $05 ; text box ID
-    db 0,0,14,17   ; text box coordinates
-    dw JapaneseMochimonoText
-    db 3,0   ; text coordinates
+TextBoxTextAndCoordTable:
 
     db $06 ; text box ID
     db 13,10,19,14 ; text box coordinates
-    dw UseTossText
+    dw .UseTossText
     db 15,11 ; text coordinates
 
-    db $08 ; text box ID
-    db 0,0,7,5     ; text box coordinates
-    dw JapaneseSaveMessageText
-    db 2,2   ; text coordinates
+    db $0b ; text box ID
+    db 0,12,19,17 ; text box coordinates
+    dw .BattleMenuText
+    db 2,14 ; db 10,14 ; text coordinates
 
-    db $09 ; text box ID
-    db 0,6,5,10    ; text box coordinates
-    dw JapaneseSpeedOptionsText
-    db 2,7   ; text coordinates
-
-    db $0b ; text box ID ; Denim,spostati elementi grafici menu battaglia
-    db 0,12,19,17 ; db 8,12,19,17  ; text box coordinates
-    dw BattleMenuText
+    db $dd ; text box ID
+    db 0,12,19,17 ; text box coordinates
+    dw .BattleMenuEscapeText
     db 2,14 ; db 10,14 ; text coordinates
 
     db $1b ; text box ID
-    db 0,12,19,17  ; text box coordinates
-    dw SafariZoneBattleMenuText
-    db 2,14  ; text coordinates
+    db 0,12,19,17 ; text box coordinates
+    dw .SafariZoneBattleMenuText
+    db 2,14 ; text coordinates
 
-    db $0c ; text box ID ; Denim,spostati elementi grafici menu party durante battaglia ; Eliminato "CANCEL"
-    db 11,12,19,17 ; db 11,11,19,17 ; text box coordinates
-    dw SwitchStatsCancelText
+    db $0c ; text box ID
+    db 11,12,19,17 ; text box coordinates
+    dw .SwitchStatsText
     db 13,14 ; text coordinates
 
     db $0e ; text box ID
-    db 0,0,10,6-2    ; text box coordinates
-    dw BuySellQuitText
-    db 2,1   ; text coordinates
+    db 0,0,10,6-2 ; text box coordinates
+    dw .BuySellText
+    db 2,1 ; text coordinates
 
     db $0f ; text box ID
-    db 11,0,19,2   ; text box coordinates
-    dw MoneyText
-    db 13,0  ; text coordinates
+    db 11,0,19,2 ; text box coordinates
+    dw .MoneyText
+    db 13,0 ; text coordinates
 
-    db $12 ; text box ID
-    db 7,6,11,10   ; text box coordinates
-    dw JapaneseAhText
-    db 8,8   ; text coordinates
+    db $FF
 
-    db $1a ; text box ID
-    db 11,8,19,17  ; text box coordinates
-    dw JapanesePokedexMenu
-    db 12,10 ; text coordinates
-
-; note that there is no terminator
-
-BuySellQuitText: ; 7413 (1:7413)
+.BuySellText
     db "BUY",$4E
-    db "SELL","@";$4E
-;    db "QUIT@@"
+    db "SELL","@"
 
-UseTossText: ; 7422 (1:7422)
+.UseTossText
     db "USE",$4E
     db "TOSS@"
 
-JapaneseSaveMessageText: ; 742b (1:742b)
-    db "きろく",$4E
-    db "メッセージ@"
-
-JapaneseSpeedOptionsText: ; 7435 (1:7435)
-    db "はやい",$4E
-    db "おそい@"
-
-MoneyText: ; 743d (1:743d)
+.MoneyText
     db "MONEY@"
 
-JapaneseMochimonoText: ; 7443 (1:7443)
-    db "もちもの@"
+.BattleMenuText
+    db "FIGHT       ",$E1,$E2,$4E
+    db "ITEM        RUN@"
 
-JapaneseMainMenuText: ; 7448 (1:7448)
-    db "つづきから",$4E
-    db "さいしょから@"
+.BattleMenuEscapeText
+    db "ESCAPE      ",$E1,$E2,$4E
+    db "ITEM        RUN@"
 
-BattleMenuText_Old: ; 7455 (1:7455) ; Denim,allargato menu battaglia
-;    db "FIGHT ",$E1,$E2,$4E
-;    db "ITEM  RUN@"
-    ds 19
-
-SafariZoneBattleMenuText: ; 7468 (1:7468)
+.SafariZoneBattleMenuText
     db "BALL×       BAIT",$4E
     db "THROW ROCK  RUN@"
 
-SwitchStatsCancelText: ; 7489 (1:7489)
+.SwitchStatsText
     db "SWITCH",$4E
-    db "STATS","@" ; $4E ; Eliminato "CANCEL"
-;    db "CANCEL@"
+    db "STATS","@"
 
-SECTION "JapaneseAhText",ROMX[$749d],BANK[$1]
+; Free
 
-JapaneseAhText: ; 749d (1:749d)
-    db "アッ!@"
-
-JapanesePokedexMenu: ; 74a1 (1:74a1)
-    db "データをみる",$4E
-    db "なきごえ",$4E
-    db "ぶんぷをみる",$4E
-    db "キャンセル@"
+SECTION "Func_74ba",ROMX[$74ba],BANK[$1]
 
 Func_74ba: ; 74ba (1:74ba)
     ld hl,$d730
@@ -18420,10 +18336,6 @@ Handle4TileSpriteOrMonSprite:
     inc e
     inc e
     ret
-
-BattleMenuText: ; Denim,allargato menu battaglia
-    db "FIGHT       ",$E1,$E2,$4E
-    db "ITEM        RUN@"
 
 ; Routine per memorizzare l'id del pokemon appena catturato al quale si vuole applicare un nuovo nome per la corretta visualizzazione
 ; dell'immagine MonOwSprite
@@ -23348,15 +23260,11 @@ IsSurfingAllowed:
 ItemUseCardKey:
     jp ItemUseNotTime
 
-DrawHudAndPrintTextPokeFlute:
+PrintTextPokeFlute:
     ld a,[W_ISINBATTLE]
     and a
-    jr z,.End
-    push hl
-    PREDEF DrawHUDsAndHPBars
-    pop hl
-.End
-    jp PrintText
+    jp z,PrintText
+    jp DrawHUDsAndPrintText
 
 AddPokemonToParty_HandleEnemyExclusive:
     ld a,[$cc49]
@@ -25044,7 +24952,7 @@ ItemUsePokeflute: ; e140 (3:6140)
     and a ; were any pokemon asleep before playing the flute?
     ret z
     ld hl,.FluteWokeUpText
-    jp DrawHudAndPrintTextPokeFlute
+    jp PrintTextPokeFlute
 
 .FluteWokeUpText
     TX_FAR _FluteWokeUpText
@@ -29107,15 +29015,6 @@ ABTiles:
 HpBarAndStatusGraphics:
     INCBIN "gfx/hp_bar_and_status.2bpp"
 
-BattleHudTiles1:
-    INCBIN "gfx/battle_hud1.1bpp"
-
-BattleHudTiles2:
-    INCBIN "gfx/battle_hud2.1bpp"
-
-BattleHudTiles3:
-    INCBIN "gfx/battle_hud3.1bpp"
-
 NintendoCopyrightLogoGraphics:
     INCBIN "gfx/copyright.2bpp"
 
@@ -29200,14 +29099,7 @@ asm_128fb:
     ld de,$cfb5 ; Energy
     ld bc,$0103
     call PrintNumber
-    ld a,[wListMenuID] ; Is Party Menu?
-    cp 2               ; ...
-    jr nz,.NotParty
-    ld [hl],$70 ; Energy Symbol in Party Menu
-    jr .done3
-.NotParty
     ld [hl],$DA ; Energy Symbol
-.done3
     pop hl
     pop de
     ret
@@ -31084,7 +30976,7 @@ HazeEffect_:
     BANKSWITCH ApplyBadgeStatBoostsFull
     BANKSWITCH PlayCurrentMoveAnimation
     ld hl,.StatusChangesEliminatedText
-    jp DrawHudAndPrintTextBank4
+    jp DrawHUDsAndPrintText
 
 .CureVolatileStatuses
     res 7,[hl] ; confused
@@ -31120,12 +31012,6 @@ HazeEffect_:
 .StatusChangesEliminatedText
     TX_FAR _StatusChangesEliminatedText
     db "@"
-
-DrawHudAndPrintTextBank4:
-    push hl
-    PREDEF DrawHUDsAndHPBars
-    pop hl
-    jp PrintText
 
 ; Free
 
@@ -42871,7 +42757,7 @@ GetMonPotentialMoveList:
     ld a,[W_MONHEADER]
     cp MEW
     ret z
-    
+
     ; Get Moves
     PREDEF GetMoves
 
@@ -43211,7 +43097,7 @@ ChoiceRelearnMove:
     jr nz,.MenuLoop
     bit 1,a ; was the B button pressed?
     ret nz
-    bit 0,a ; was the A button pressed? 
+    bit 0,a ; was the A button pressed?
     jr nz,.APressed
     bit 6,a ; was up button pressed?
     jr nz,.UpPressed
@@ -43297,7 +43183,7 @@ ChoiceRelearnMove:
 .MenuContinue
     ld [hl]," "
     ld [wListScrollOffset],a
-    call Delay3 ; Disappear Left/Right Arrow 
+    call Delay3 ; Disappear Left/Right Arrow
     ld a,[wCurrentMenuItem]
     ld b,a
     call .GetMaxCurrentScreenMenuLenght
@@ -47322,13 +47208,13 @@ FocusEnergyEffect_: ; 27f86 (9:7f86)
     jr z,.done
     ld hl,W_ENEMYBATTSTATUS2 ; $d068
 .done
-    bit 2,[hl]
-    set 2,[hl]
+    bit GETTING_PUMPED,[hl]
+    set GETTING_PUMPED,[hl]
+    set USING_X_ACCURACY,[hl]
     ld hl,.FocusEnergyAlreadyInUseText
-    jr nz,.Print
+    jp nz,PrintText
     ld hl,.GettingPumpedText
-.Print
-    jp PrintText
+    jp DrawHUDsAndPrintText
 .GettingPumpedText
     db WAIT_HALF_SECOND
     TX_FAR _GettingPumpedText
@@ -47502,7 +47388,7 @@ LeechSeedEffect_:
     set 7,[hl] ; SEEDED
     BANKSWITCH PlayCurrentMoveAnimation2
     ld hl,.WasSeededText ; $7ef2
-    jp .DrawHudAndPrintText
+    jp DrawHUDsAndPrintText
 .moveMissed
     call .PlayCurrentMoveAnimation
     BANKSWITCH_JUMP PrintMoveFailureText
@@ -47517,11 +47403,6 @@ LeechSeedEffect_:
     jp PrintText
 .PlayCurrentMoveAnimation
     BANKSWITCH_JUMP PlayCurrentMoveAnimation
-.DrawHudAndPrintText
-    push hl
-    PREDEF DrawHUDsAndHPBars
-    pop hl
-    jp PrintText
 .WasSeededText
     TX_FAR _WasSeededText
     db "@"
@@ -49983,12 +49864,12 @@ Func_39bd5: ; 39bd5 (e:5bd5)
     ret
 
 ;joenote - added these functions to check if the ai switching bit is set
-;need to have 'a' accumulator and flag register freed up to use this function
 CheckandResetSwitchBit:
-    ld a,[wUnusedC000]
-    bit 0,a    ;check a for switch pkmn bit (sets or clears zero flag)
-    res 0,a ; resets the switch pkmn bit (does not affect flags)
-    ld [wUnusedC000],a
+    push hl
+    ld hl,wUnusedC000
+    bit FLAG_AI_SHOULD_SWITCH,[hl]    ;check a for switch pkmn bit (sets or clears zero flag)
+    res FLAG_AI_SHOULD_SWITCH,[hl] ; resets the switch pkmn bit (does not affect flags)
+    pop hl
     ret
 
 TrainerAI:
@@ -50004,22 +49885,22 @@ TrainerAI:
     ld a,[W_PLAYERBATTSTATUS1]
     bit USING_TRAPPING_MOVE,a ; caught in player's trapping move (e.g. wrap)
     jr z,.notbeingtrapped
-    call CheckandResetSwitchBit    
+    call CheckandResetSwitchBit
     jp nz,AISwitchIfEnoughMons ; switch if switch bit is set and stuck in the player's trapping move
 .notbeingtrapped
 ;    ...otherwise
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;joenote - AI should not use actions if the null move has been selected
-    ld a,[wEnemySelectedMove]
-    cp $FF
-    ret z
+    ;ld a,[wEnemySelectedMove]
+    ;cp $FF
+    ;ret z
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;joenote - AI should not use actions if in a move that prevents such a thing
     ld a,[W_ENEMYBATTSTATUS2]
-    and %01100000
+    and (1<<NEEDS_TO_RECHARGE)|(1<<USING_RAGE)
     ret nz
     ld a,[W_ENEMYBATTSTATUS1]
-    and %01110011
+    and (1<<STORING_ENERGY)|(1<<THRASHING_ABOUT)|(1<<CHARGING_UP)|(1<<INVULNERABLE)
     ret nz
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
     ld a,[W_TRAINERCLASS] ; what trainer class is this?
@@ -50049,9 +49930,8 @@ TrainerAI:
     jp hl
 .CheckItemUse
     jr nc,.handleSwitch
-    ld a,[wUnusedC000]
-    res 0,a ; resets the switch pkmn bit
-    ld [wUnusedC000],a
+    ld hl,wUnusedC000
+    res FLAG_AI_SHOULD_SWITCH,[hl] ; resets the switch pkmn bit
     push de
     ld de,W_ENEMYMONNUMBER
     BANKSWITCH ClearAISwitched
@@ -50158,17 +50038,15 @@ BugfixEvolutionStoneInBattle:
     ret
 
 ;joenote - if player using trapping move, then end their move
-CheckTrappingMoveAndLoadEnemyMonNumber:
+SwitchEnemyCheckTrapping:
     ld hl,W_PLAYERBATTSTATUS1
     bit USING_TRAPPING_MOVE,[hl]
-    res USING_TRAPPING_MOVE,[hl]
-    jr z,.end
+    ret z
+    ;~DONE:Trap
     xor a
     ld [$d06a],a ; wPlayerNumAttacksLeft
     ld a,$FF
     ld [wPlayerSelectedMove],a
-.end
-    ld a,[W_ENEMYMONNUMBER]
     ret
 
 ItemUseEvoStone_:
@@ -50245,12 +50123,6 @@ AICureStatus:
     BANKSWITCH DrawEnemyHUDAndHPBar
     pop af
     ret
-
-DrawHudAndPrintTextBankE:
-    push hl
-    PREDEF DrawHUDsAndHPBars
-    pop hl
-    jp PrintText
 
 AIUseLemonade:
 ; enemy trainer heals his monster with a lemonade
@@ -50425,11 +50297,12 @@ AISwitchIfEnoughMons: ; 3a72a (e:672a)
     and a
     ret
 
-SwitchEnemyMon: ; 3a74b (e:674b)
+SwitchEnemyMon:
 
 ; prepare to withdraw the active monster: copy hp,number,and status to roster
 
-    call CheckTrappingMoveAndLoadEnemyMonNumber ; ld a,[W_ENEMYMONNUMBER]
+    call SwitchEnemyCheckTrapping
+    ld a,[W_ENEMYMONNUMBER]
     ld hl,W_ENEMYMON1HP
     ld bc,$2C
     call AddNTimes
@@ -50439,7 +50312,7 @@ SwitchEnemyMon: ; 3a74b (e:674b)
     ld bc,4
     call CopyData
 
-    ld hl,AIBattleWithdrawText
+    ld hl,.AIBattleWithdrawText
     call PrintText
 
     ld a,1
@@ -50454,11 +50327,11 @@ SwitchEnemyMon: ; 3a74b (e:674b)
     scf
     ret
 
-AIBattleWithdrawText: ; 3a781 (e:6781)
+.AIBattleWithdrawText
     TX_FAR _AIBattleWithdrawText
     db "@"
 
-AIUseFullHeal: ; 3a786 (e:6786)
+AIUseFullHeal:
     call Func_3a69b
     call AICureStatus
     ld a,FULL_HEAL
@@ -50471,23 +50344,21 @@ AIUseXAccuracy:
     ld a,X_ACCURACY
     jp AIPrintItemUse
 
-SECTION "AIUseGuardSpec",ROMX[$67b5],BANK[$e]
-
-AIUseGuardSpec: ; 3a7b5 (e:67b5)
+AIUseGuardSpec:
     call Func_3a69b
     ld hl,$D068
     set 1,[hl]
     ld a,GUARD_SPEC_
     jp AIPrintItemUse
 
-AIUseDireHit: ; 0x3a7c2 unused
+AIUseDireHit:
     call Func_3a69b
     ld hl,$D068
     set 2,[hl]
     ld a,DIRE_HIT
     jp AIPrintItemUse
 
-AICheckIfHPBelowFraction: ; 3a7cf (e:67cf)
+AICheckIfHPBelowFraction:
     push hl
     push bc
     push de
@@ -50694,7 +50565,7 @@ Func_3a8e1: ; 3a8e1 (e:68e1)
     ret
 
 Func_3a902: ; 3a902 (e:6902)
-    ld hl,PlayerBattleHUDGraphicsTiles ; $6916
+    ld hl,.PlayerBattleHUDGraphicsTiles
     ld de,$cd3f
     ld bc,$3
     call CopyData
@@ -50703,14 +50574,14 @@ Func_3a902: ; 3a902 (e:6902)
     ld de,rIE ; $ffff
     jr Func_3a930
 
-PlayerBattleHUDGraphicsTiles: ; 3a916 (e:6916)
+.PlayerBattleHUDGraphicsTiles
 ; The tile numbers for specific parts of the battle display for the player's pokemon
-    db $73 ; unused ($73 is hardcoded into the routine that uses these bytes)
-    db $77 ; lower-right corner tile of the HUD
-    db $6F ; lower-left triangle tile of the HUD
+    db $6D ; unused ($6D is hardcoded into the routine that uses these bytes)
+    db $6F ; lower-right corner tile of the HUD
+    db $70 ; lower-left triangle tile of the HUD
 
 Func_3a919: ; 3a919 (e:6919)
-    ld hl,EnemyBattleHUDGraphicsTiles ; $692d
+    ld hl,.EnemyBattleHUDGraphicsTiles
     ld de,$cd3f
     ld bc,$3
     call CopyData
@@ -50719,14 +50590,14 @@ Func_3a919: ; 3a919 (e:6919)
     ld de,$1
     jr Func_3a930
 
-EnemyBattleHUDGraphicsTiles: ; 3a92d (e:692d)
+.EnemyBattleHUDGraphicsTiles
 ; The tile numbers for specific parts of the battle display for the enemy
-    db $73 ; unused ($73 is hardcoded in the routine that uses these bytes)
-    db $74 ; lower-left corner tile of the HUD
-    db $78 ; lower-right triangle tile of the HUD
+    db $6D ; unused ($6D is hardcoded in the routine that uses these bytes)
+    db $6E ; lower-left corner tile of the HUD
+    db $70 ; lower-right triangle tile of the HUD
 
 Func_3a930: ; 3a930 (e:6930)
-    ld [hl],$73
+    ld [hl],$6D
     ld bc,$14
     add hl,bc
     ld a,[$cd40]
@@ -50734,7 +50605,7 @@ Func_3a930: ; 3a930 (e:6930)
     ld a,$7 ; Diminuita larghezza barra sottostante Hp in battle
 .asm_3a93c
     add hl,de
-    ld [hl],$76
+    ld [hl],$70
     dec a
     jr nz,.asm_3a93c
     add hl,de
@@ -52820,7 +52691,7 @@ HealEffect_:
     jr z,.printRestText
     ld hl,FellAsleepBecameHealthyText ; if mon had an status
 .printRestText
-    call DrawHudAndPrintTextBankE
+    call DrawHUDsAndPrintText
     pop af
     pop de
     pop hl
@@ -52892,7 +52763,7 @@ HealEffect_:
     ld [wListMenuID],a ; $cf94
     PREDEF UpdateHPBar ; UpdateHPBar
     ld hl,RegainedHealthText ; $7aac
-    jp DrawHudAndPrintTextBankE
+    jp DrawHUDsAndPrintText
 
 TransformEffect_:
     call .HideSubstitute
@@ -53054,7 +52925,7 @@ TransformEffect_:
     call Delay3
     call .RestoreSubstitute
     ld hl,UnnamedText_3bb92 ; $7b92
-    jp DrawHudAndPrintTextBankE
+    jp DrawHUDsAndPrintText
 .attackMissed
     ld a,1
     ld [W_MOVEMISSED],a
@@ -53625,7 +53496,7 @@ Func_3c04c: ; 3c04c (f:404c)
     call ClearScreenArea
     call DisableLCD
     call LoadFontTilePatterns
-    call LoadHudAndHpBarAndStatusTilePatterns
+    call LoadHpBarAndStatusTilePatterns
     ld hl,$9800
     ld bc,$400
 .asm_3c06f
@@ -53759,7 +53630,7 @@ StartBattle: ; 3c11e (f:411e)
     ld [$cc3e],a
     ld a,[W_ISINBATTLE] ; $d057
     dec a
-    call nz,Func_3c92a
+    call nz,EnemySendOutFirstMon
     ld c,$28
     call DelayFrames
     call SaveScreenAndLoadBattlePokedex ; call SaveScreenTilesToBuffer1
@@ -53849,7 +53720,7 @@ Func_3c1ad: ; 3c1ad (f:41ad)
     PREDEF HandleBitArray
     call LoadBattleMonFromParty
     call LoadScreenTilesFromBuffer1
-    call Func_3cc91
+    call SendOutMon
     jr MainInBattleLoop
 EnemyRan: ; 3c202 (f:4202)
     call LoadScreenTilesFromBuffer1
@@ -53876,8 +53747,19 @@ UnnamedText_3c22e: ; 3c22e (f:422e)
     TX_FAR _UnnamedText_3c22e
     db "@"
 
-MainInBattleLoop: ; 3c233 (f:4233)
-    call ResetLeechSeedFlagAndReadPlayerMonCurHPAndStatus ; call ReadPlayerMonCurHPAndStatus
+; ─────────────────────────────────────────────────────
+
+MainInBattleLoop:
+    ;joenote - zero the damage from last round if not using a trapping move
+    call CheckTrappingToResetDamage
+    ;joenote - clear custom battle flags
+    push hl
+    ld hl,wUnusedC000
+    res FLAG_AI_FRC_CNTR_MISS,[hl] ;reset the bit that causes counter to miss
+    res FLAG_AI_PSN_TOXIC_ALG,[hl] ;reset the bit that specifies a leech seed effect
+    pop hl
+
+    call ReadPlayerMonCurHPAndStatus
     ld hl,W_PLAYERMONCURHP
     ld a,[hli]
     or [hl]
@@ -53892,15 +53774,15 @@ MainInBattleLoop: ; 3c233 (f:4233)
     call SelectEnemyMove
     BANKSWITCH HandlePlayerRageAndThrashing
     ld a,[W_PLAYERBATTSTATUS2]
-    and %01100000 ; check if the player is using Rage or needs to recharge
-    jr nz,.selectEnemyMove
+    and (1<<NEEDS_TO_RECHARGE)|(1<<USING_RAGE) ; check if the player is using Rage or needs to recharge
+    jr nz,.HandleEnemyMove
     ld hl,W_ENEMYBATTSTATUS1
-    res 3,[hl] ; reset flinch bit
+    res FLINCHED,[hl] ; reset flinch bit
     ld hl,W_PLAYERBATTSTATUS1
-    res 3,[hl] ; reset flinch bit
+    res FLINCHED,[hl] ; reset flinch bit
     ld a,[hl]
-    and %00010010 ; check if the player is thrashing about or charging for an attack
-    jr nz,.selectEnemyMove
+    and (1<<THRASHING_ABOUT)|(1<<CHARGING_UP) ; check if the player is thrashing about or charging for an attack
+    jr nz,.HandleEnemyMove
 
 .InitBattleMenu
     call InitBattleMenu ; show battle menu
@@ -53909,39 +53791,26 @@ MainInBattleLoop: ; 3c233 (f:4233)
     and a
     ret nz ; return if pokedoll was used to escape from battle
 
-;joenote - This whole thing is problematic. Just comment it all out.
-;        -allow the player to select a move even if frozen in order to prevent PP underflow and link desyncs
-;        -also allow the player to select a move if you don't want sleep to waste a turn on wakeup
-;    ld a,[W_PLAYERMONSTATUS]        ; joedebug - sleep won't waste turn
-;    and $27                         ; ...
-;    jr nz,.selectEnemyMove
     ld a,[W_PLAYERBATTSTATUS1]
-    and %00100001 ; bide OR using multi-turn move (e.g. wrap) ; check player is using Bide or using a multi-turn attack like wrap
-    jr nz,.selectEnemyMove
+    and (1<<STORING_ENERGY)|(1<<USING_TRAPPING_MOVE) ; bide OR using multi-turn move (e.g. wrap) ; check player is using Bide or using a multi-turn attack like wrap
+    jr nz,.HandleEnemyMove
     ld a,[W_ENEMYBATTSTATUS1]
-    bit 5,a ; using multi-turn move (e.g. wrap)
-    jr z,.selectPlayerMove
-    ld a,$ff
-    ld [wPlayerSelectedMove],a
-    jr .selectEnemyMove
-
-.selectPlayerMove
+    bit USING_TRAPPING_MOVE,a ; using multi-turn move (e.g. wrap)
+    jr nz,.HandleEnemyMove
     ld a,[$cd6a] ; ActionResultOrTookBattleTurn
     and a ; has the player already used the turn (e.g. by using an item, trying to run or switching pokemon)
-    jr nz,.selectEnemyMove
-    ld [wMoveMenuType],a
-    inc a
-    ld [W_ANIMATIONID],a
-    xor a
+    jr nz,.HandleEnemyMove
+    ld [wMoveMenuType],a; a=0
     ld [$cc35],a
+    inc a
+    ld [W_ANIMATIONID],a ; a=1
     call MoveSelectionMenu
     push af
     call LoadScreenTilesFromBuffer1
-;    call DrawHUDsAndHPBars ; Useless and Slow in Super Game Boy Mode
     pop af
     jr nz,.InitBattleMenu
 
-.selectEnemyMove
+.HandleEnemyMove
     ld a,[W_ISLINKBATTLE]
     cp $4
     jr nz,.noLinkBattle
@@ -53957,7 +53826,7 @@ MainInBattleLoop: ; 3c233 (f:4233)
     jr c,.noLinkBattle
 ; the link battle enemy has switched mons
     ld a,[W_PLAYERBATTSTATUS1]
-    bit 5,a ; check if using multi-turn move like Wrap
+    bit USING_TRAPPING_MOVE,a ; check if using multi-turn move like Wrap
     jr z,.specialMoveNotUsed
     ld a,[$cc2e]
     ld hl,W_PLAYERMONMOVES
@@ -53965,13 +53834,21 @@ MainInBattleLoop: ; 3c233 (f:4233)
     ld b,$0
     add hl,bc
     ld a,[hl]
-    cp $76
+    cp METRONOME
     jr nz,.specialMoveNotUsed
     ld [wPlayerSelectedMove],a
 .specialMoveNotUsed
     BANKSWITCH SwitchEnemyMon
 
 .noLinkBattle
+
+    ld a,[W_PLAYERBATTSTATUS1]
+    bit USING_TRAPPING_MOVE,a
+    jp nz,.playerMovesFirst
+    ld a,[W_ENEMYBATTSTATUS1]
+    bit USING_TRAPPING_MOVE,a
+    jr nz,.enemyMovesFirst
+
     ld a,[wPlayerSelectedMove]
     cp QUICK_ATTACK
     jr nz,.playerDidNotUseQuickAttack
@@ -54017,10 +53894,12 @@ MainInBattleLoop: ; 3c233 (f:4233)
     jr .playerMovesFirst
 
 .enemyMovesFirst
-    ld a,$1
-    ld [H_WHOSETURN],a
+;#1 - handle enemy switching or using an item
+    ld a,1
+    ld [H_WHOSETURN],a ; set enemy's turn
     BANKSWITCH TrainerAI
     jr c,.AIActionUsedEnemyFirst
+;#2 - handle enemy using move
     call ExecuteEnemyMove ; execute enemy move
     ld a,[$d078]
     and a ; was Teleport, Road, or Whirlwind used to escape from battle?
@@ -54031,6 +53910,9 @@ MainInBattleLoop: ; 3c233 (f:4233)
 .AIActionUsedEnemyFirst
     call HandlePoisonBurnLeechSeed
     jr z,.HandleEnemyMonFainted
+;#3 - handle player using a move
+    xor a
+    ld [H_WHOSETURN],a ; set player's turn
     call ExecutePlayerMove ; execute player move
     ld a,[$d078] ; was Teleport, Road, or Whirlwind used to escape from battle?
     and a
@@ -54044,8 +53926,14 @@ MainInBattleLoop: ; 3c233 (f:4233)
 
 .playerMovesFirst
 ;#1 - handle enemy switching or using an item
-    call HandleEnemySwitchingOrUsingAnItemAndThenExecutePlayerMove ; call ExecutePlayerMove ; execute player move ;note: this function writes zero to H_WHOSETURN
+    ld a,1
+    ld [H_WHOSETURN],a ; set enemy's turn
+    BANKSWITCH TrainerAI
+    call c,SetEnemyActedBit ;if carry was set from TrainerAI, set the bit indicating the ai trainer switched or used an item
 ;#2 - handle player using a move
+    xor a
+    ld [H_WHOSETURN],a ; set player's turn
+    call ExecutePlayerMove ; execute player move ;note: this function writes zero to H_WHOSETURN
     ld a,[$d078]
     and a ; was Teleport, Road, or Whirlwind used to escape from battle?
     ret nz
@@ -54059,11 +53947,9 @@ MainInBattleLoop: ; 3c233 (f:4233)
     jr z,.HandlePlayerMonFainted
 ;#3 - handle enemy using move
     ld a,$1
-    ld [H_WHOSETURN],a
-    ;BANKSWITCH TrainerAI
+    ld [H_WHOSETURN],a ; set enemy's turn
     call CheckandResetEnemyActedBit ;check to see if ai trainer already acted this turn
     jr nz,.AIActionUsedPlayerFirst
-    ;else execute the enemy move
     call ExecuteEnemyMove ; execute enemy move
     ld a,[$d078]
     and a ; was Teleport, Road, or Whirlwind used to escape from battle?
@@ -54077,7 +53963,6 @@ MainInBattleLoop: ; 3c233 (f:4233)
 
 .end
     call DrawHUDsAndHPBars
-    call CheckNumAttacksLeft
     jp MainInBattleLoop
 
 .HandleEnemyMonFainted
@@ -54089,6 +53974,8 @@ HandlePoisonBurnLeechSeed:
     call DrawHUDsAndHPBars
 HandlePoisonBurnLeechSeed2:
     BANKSWITCH_JUMP HandlePoisonBurnLeechSeed_
+
+; ─────────────────────────────────────────────────────
 
 MoveEffectToPercentage:
     cp 7    ; 10% status effects are 04,05,06 so 07 will set carry for those
@@ -54130,7 +54017,7 @@ CheckDefrost:
     res FRZ_Bit,[hl]
 .common
     ld hl,.UnnamedText_3f423
-    jp DrawHudAndPrintText
+    jp DrawHUDsAndPrintText
 .UnnamedText_3f423
     TX_FAR _UnnamedText_3f423
     db "@"
@@ -54250,20 +54137,6 @@ UpdateCurMonHPBar:
     ld [wListMenuID],a ; $cf94
     PREDEF UpdateHPBar ; UpdateHPBar
     pop bc
-    ret
-
-CheckNumAttacksLeft:
-    ld a,[$d06a]
-    and a
-    jr nz,.asm_3c51a
-    ld hl,W_PLAYERBATTSTATUS1 ; $d062
-    res 5,[hl]
-.asm_3c51a
-    ld a,[$d06f]
-    and a
-    ret nz
-    ld hl,W_ENEMYBATTSTATUS1 ; $d067
-    res 5,[hl]
     ret
 
 HandlePlayerAliveAndApplyPoisonBurn:
@@ -54478,11 +54351,7 @@ ExplodeEffect:
     ld [de],a
     ret
 
-; Free
-
-SECTION "AnyEnemyPokemonAliveCheck",ROMX[$464f],BANK[$f]
-
-AnyEnemyPokemonAliveCheck: ; 3c64f (f:464f)
+AnyEnemyPokemonAliveCheck:
     ld a,[wEnemyPartyCount] ; $d89c
     ld b,a
     xor a
@@ -54499,7 +54368,7 @@ AnyEnemyPokemonAliveCheck: ; 3c64f (f:464f)
     and a
     ret
 
-ReplaceFaintedEnemyMon: ; 3c664 (f:4664)
+ReplaceFaintedEnemyMon:
     ld hl,$cf1e
     ld e,$30
     call GetBattleHealthBarColor
@@ -54521,7 +54390,7 @@ ReplaceFaintedEnemyMon: ; 3c664 (f:4664)
     inc a
     ret
 
-TrainerBattleVictory: ; 3c696 (f:4696)
+TrainerBattleVictory:
     call Func_3c643
     ld b,(Music_DefeatedGymLeader - $4000) / 3
     ld a,[W_GYMLEADERNO]
@@ -54540,7 +54409,7 @@ TrainerBattleVictory: ; 3c696 (f:4696)
     cp $4
     ld a,b
     call nz,Func_3c6ee
-    ld hl,TrainerDefeatedText ; $46e9
+    ld hl,.TrainerDefeatedText
     call PrintText
     ld a,[W_ISLINKBATTLE] ; $d12b
     cp $4
@@ -54549,22 +54418,20 @@ TrainerBattleVictory: ; 3c696 (f:4696)
     ld c,$28
     call DelayFrames
     call Func_3381
-    ld hl,MoneyForWinningText ; $46e4
+    ld hl,.MoneyForWinningText
     call PrintText
     ld de,wPlayerMoney + 2 ; $d349
     ld hl,$d07b
     ld c,$3
     PREDEF_JUMP Func_f81d
-
-MoneyForWinningText: ; 3c6e4 (f:46e4)
+.MoneyForWinningText
     TX_FAR _MoneyForWinningText
     db "@"
-
-TrainerDefeatedText: ; 3c6e9 (f:46e9)
+.TrainerDefeatedText
     TX_FAR _TrainerDefeatedText
     db "@"
 
-Func_3c6ee: ; 3c6ee (f:46ee)
+Func_3c6ee:
     push af
     ld a,$ff
     ld [$c0ee],a
@@ -54685,11 +54552,7 @@ RunMoveEffectNotInList:
     pop af
     ret
 
-; Free
-
-SECTION "ChooseNextMon",ROMX[$47d8],BANK[$f]
-
-ChooseNextMon: ; 3c7d8 (f:47d8)
+ChooseNextMon:
     ld a,$2
     ld [$d07d],a
     call DisplayPartyMenu
@@ -54723,15 +54586,18 @@ ChooseNextMon: ; 3c7d8 (f:47d8)
     PREDEF HandleBitArray
     call LoadBattleMonFromParty
     call GBPalWhiteOut
-    call LoadHudTilePatterns
     call LoadScreenTilesFromBuffer1
     call GoPAL_SET_CF1C
     call GBPalNormal
-    call Func_3cc91
+    call SendOutMon
     ld hl,W_ENEMYMONCURHP ; $cfe6
     ld a,[hli]
     or [hl]
     ret
+
+; Free
+
+SECTION "HandlePlayerBlackOut",ROMX[$4837],BANK[$f]
 
 ; called when player is out of usable mons.
 ; prints approriate lose message,sets carry flag if player blacked out (special case for initial rival fight)
@@ -54772,7 +54638,7 @@ RageEffect:
     ld hl,W_ENEMYBATTSTATUS2
     ld bc,$d06f ; EnemyNumAttacksLeft
 .player
-    set 6,[hl] ; mon is now in "rage" mode
+    set USING_RAGE,[hl] ; mon is now in "rage" mode
     call GenRandomInBattle
     and %00000001
     inc a
@@ -54804,13 +54670,11 @@ EffectsArray5:
 EffectsArray5B:
 ; damaging moves whose effect is executed prior to damage calculation
     db THRASH_PETAL_DANCE_EFFECT
-    db TRAPPING_EFFECT
+    ;db TRAPPING_EFFECT
     db SWITCH_AND_TELEPORT_EFFECT
     db $FF
 
-SECTION "Func_3c893",ROMX[$4893],BANK[$f]
-
-Func_3c893: ; 3c893 (f:4893)
+Func_3c893:
     ld a,[$d730]
     push af
     set 6,a
@@ -54843,7 +54707,7 @@ Func_3c893: ; 3c893 (f:4893)
     jr nz,.asm_3c8a3
     ld bc,$14
     add hl,bc
-    ld de,SevenSpacesText ; $48d7
+    ld de,.SevenSpacesText
     call PlaceString
     ld c,$2
     call DelayFrames
@@ -54855,11 +54719,10 @@ Func_3c893: ; 3c893 (f:4893)
     pop af
     ld [$d730],a
     ret
-
-SevenSpacesText: ; 3c8d7 (f:48d7)
+.SevenSpacesText
     db "       @"
 
-Func_3c8df: ; 3c8df (f:48df)
+Func_3c8df:
     ld [H_DOWNARROWBLINKCNT1],a ; $FF00+$8b
     ld c,a
 .asm_3c8e2
@@ -54898,8 +54761,8 @@ Func_3c8df: ; 3c8df (f:48df)
     jr nz,.asm_3c8e2
     ret
 
-; XXX this needs cleaning up. it's what runs when a juggler switches pokemon
-EnemySendOut: ; 3c90e (f:490e)
+; send out a trainer's mon
+EnemySendOut:
     ld hl,W_PLAYERMONSALIVEFLAGS
     xor a
     ld [hl],a
@@ -54913,7 +54776,9 @@ EnemySendOut: ; 3c90e (f:490e)
     ld [hl],a
     pop bc
     PREDEF HandleBitArray
-Func_3c92a: ; 3c92a (f:492a)
+    ; ft
+
+EnemySendOutFirstMon:
     xor a
     ld hl,$D065
     ld [hli],a
@@ -54930,7 +54795,11 @@ Func_3c92a: ; 3c92a (f:492a)
     dec a
     ld [wAICount],a
     ld hl,W_PLAYERBATTSTATUS1
-    res 5,[hl]
+    res USING_TRAPPING_MOVE,[hl]
+    ld hl,W_PLAYERMONCURHP
+    ld a,[hli]
+    or [hl]
+    call nz,DrawPlayerHUDAndHPBar
     FuncCoord 18,0 ; $c3b2
     ld hl,Coord
     ld a,8
@@ -55027,7 +54896,6 @@ Func_3c92a: ; 3c92a (f:492a)
     ld [$CC26],a
 .next7
     call GBPalWhiteOut
-    call LoadHudTilePatterns
     call LoadScreenTilesFromBuffer1
 .next4
     call CleanLCD_OAM
@@ -55325,17 +55193,10 @@ LoadEnemyMonFromParty: ; 3cc13 (f:4c13)
     ld [W_ENEMYMONNUMBER],a ; $cfe8
     ret
 
-SECTION "Func_3cc91",ROMX[$4c91],BANK[$f]
+SECTION "SendOutMon",ROMX[$4c91],BANK[$f]
 
-Func_3cc91: ; 3cc91 (f:4c91)
+SendOutMon: ; 3cc91 (f:4c91)
     BANKSWITCH Func_58e59
-    ld hl,W_ENEMYMONCURHP ; $cfe6
-    ld a,[hli]
-    or [hl]
-    jp z,Func_3cca4
-    call DrawEnemyHUDAndHPBar
-
-Func_3cca4: ; 3cca4 (f:4ca4)
     xor a
     ld [$FF00+$e1],a
     ld hl,wBattleAndStartSavedMenuItem
@@ -55356,12 +55217,16 @@ Func_3cca4: ; 3cca4 (f:4ca4)
     ld [W_PLAYERDISABLEDMOVE],a ; $d06d
     ld [$ccee],a
     ld [$ccf7],a
+    ld hl,W_ENEMYBATTSTATUS1 ; $d067
+    res USING_TRAPPING_MOVE,[hl]
+    ld hl,W_ENEMYMONCURHP
+    ld a,[hli]
+    or [hl]
+    call nz,DrawEnemyHUDAndHPBar
     call DrawPlayerHUDAndHPBar
     PREDEF LoadMonBackSprite
     ld b,$1
     call GoPAL_SET
-    ld hl,W_ENEMYBATTSTATUS1 ; $d067
-    res 5,[hl]
     ld a,$1
     ld [H_WHOSETURN],a ; $FF00+$f3
     ld a,$c3
@@ -55374,7 +55239,8 @@ Func_3cca4: ; 3cca4 (f:4ca4)
     call PrintEmptyString
     jp SaveScreenTilesToBuffer1
 
-Func_3ccfa: ; 3ccfa (f:4cfa)
+; show 2 stages of the player mon getting smaller before disappearing
+AnimateRetreatingPlayerMon:
     FuncCoord 1,5 ; $c405
     ld hl,Coord
     ld bc,$707
@@ -55403,14 +55269,14 @@ Func_3ccfa: ; 3ccfa (f:4cfa)
     FuncCoord 5,11 ; $c481
     ld [Coord],a
 
-Func_3cd3a: ; 3cd3a (f:4d3a)
+Func_3cd3a:
     FuncCoord 1,5 ; $c405
     ld hl,Coord
     ld bc,$707
     jp ClearScreenArea
 
 ; reads player's current mon's HP into W_PLAYERMONCURHP
-ReadPlayerMonCurHPAndStatus: ; 3cd43 (f:4d43)
+ReadPlayerMonCurHPAndStatus:
     ld a,[wPlayerMonNumber] ; $cc2f
     ld hl,W_PARTYMON1_HP ; $d16c
     ld bc,W_PARTYMON2DATA - W_PARTYMON1DATA
@@ -55564,7 +55430,7 @@ DrawEnemyHUDAndHPBar:
     ld c,a
     ; ft
 
-Func_3ce7f: ; 3ce7f (f:4e7f)
+Func_3ce7f:
     xor a
     ld [wListMenuID],a ; $cf94
     call DrawCatchGender ; Denim
@@ -55596,7 +55462,7 @@ GetSelectedMovePointer:
     ld a,[H_WHOSETURN] ; 0 se player,1 se opponent
     and a
     ret z
-    inc hl
+    inc hl ; wEnemySelectedMove
     ld de,W_ENEMYMONATTACK
     ret
 
@@ -55611,9 +55477,13 @@ InitBattleMenu:
 .nonstandardbattle
     ld a,[W_BATTLETYPE] ; $d05a
     cp $2 ; safari
-    ld a,$b ; regular menu id
-    jr nz,.menuselected
     ld a,$1b ; safari menu id
+    jr z,.menuselected
+    ld a,[W_ENEMYBATTSTATUS1]
+    bit USING_TRAPPING_MOVE,a
+    ld a,$b ; regular menu id
+    jr z,.menuselected
+    ld a,$dd ; escape menu id
 .menuselected
     ld [$d125],a
     call DisplayTextBoxID
@@ -55850,30 +55720,20 @@ asm_3d05f:
     ld [$d152],a
     call UseItem
     ld hl,wBattlePokedexUsedBit5
-    bit 5,[hl] 
+    bit 5,[hl]
     res 5,[hl]
     jp nz,InitBattleMenu ; Don't consume turn
 
-    call LoadHudTilePatterns
     call CleanLCD_OAM
     ld a,[W_BATTLETYPE] ; $d05a
     cp $2
     jr z,.FinalCheck2
     ld a,[$cd6a]
     and a
-    jr nz,.BattleItemOK
+    jr nz,.FinalCheck
     call LoadScreenTilesFromBuffer1DisableBGTransfer
     call GoPAL_SET_CF1C_NoHpPal
     jr BattleItemRetry ; asm_3d00e
-.BattleItemOK
-    ld a,[W_PLAYERBATTSTATUS1] ; $d062
-    bit 5,a
-    jr z,.FinalCheck
-    ld hl,$d06a
-    dec [hl]
-    jr nz,.FinalCheck
-    ld hl,W_PLAYERBATTSTATUS1 ; $d062
-    res 5,[hl]
 .FinalCheck
     xor a
     ld [wCurrentMenuItem],a ; $cc26
@@ -55902,7 +55762,6 @@ asm_3d0ed:
 asm_3d0f0:
     call CleanLCD_OAM
     call GBPalWhiteOut
-    call LoadHudTilePatterns
     call LoadScreenTilesFromBuffer2
     call GoPAL_SET_CF1C
     call GBPalNormal
@@ -55984,17 +55843,17 @@ Func_3d119:
     ld [$cd6a],a
     call GBPalWhiteOut
     call CleanLCD_OAM
-    call LoadHudTilePatterns
     call LoadScreenTilesFromBuffer1
     call GoPAL_SET_CF1C
     call GBPalNormal
     ; ft
 
 SwitchPlayerMon: ; joedebug - this is where the player switches
-    call CheckTrappingMoveAndSetEnemyActedBitAndLoadHl ; ld hl,RetreatMon
+    call SwitchPlayerCheckTrapping
+    BANKSWITCH RetreatMon
     ld c,$32
     call DelayFrames
-    call Func_3ccfa
+    call AnimateRetreatingPlayerMon
     ld a,[wWhichPokemon] ; $cf92
     ld [wPlayerMonNumber],a ; $cc2f
     ld c,a
@@ -56006,7 +55865,7 @@ SwitchPlayerMon: ; joedebug - this is where the player switches
     ld hl,$ccf5
     PREDEF HandleBitArray
     call LoadBattleMonFromParty
-    call Func_3cc91
+    call SendOutMon
     call SaveScreenTilesToBuffer1
     ld a,$2
     ld [wCurrentMenuItem],a ; $cc26
@@ -56230,7 +56089,7 @@ SelectMenuItem:
     ld b,$0
     add hl,bc
     ld a,[hl]
-    ld [wPlayerSelectedMove],a ; $ccdc
+    ld [wPlayerSelectedMove],a
     xor a
     ret
 .disabled
@@ -56281,7 +56140,7 @@ LoadScreenTilesFromBuffer1AndGoPalSet: ; After MIMIC
 
 AnyMoveToSelect:
     ld a,STRUGGLE
-    ld [wPlayerSelectedMove],a ; $ccdc
+    ld [wPlayerSelectedMove],a
 ; PP ► ENERGY - DONE
     ld b,0
 .Loop
@@ -56427,7 +56286,7 @@ PrintMenuItem:
     ld b,$0
     add hl,bc
     ld a,[hl]
-    ld [wPlayerSelectedMove],a ; $ccdc
+    ld [wPlayerSelectedMove],a
     ld a,[wPlayerMonNumber] ; $cc2f
     ld [wWhichPokemon],a ; $cf92
     ld a,$4
@@ -56460,8 +56319,8 @@ PrintMenuItem:
 CheckandResetEnemyActedBit:
     push hl
     ld hl,wUnusedC000
-    bit 1,[hl] ;check a for already-acted bit (sets or clears zero flag)
-    res 1,[hl] ; resets the already-acted bit (does not affect flags)
+    bit FLAG_AI_ACTED_SW_ITEM,[hl] ;check a for already-acted bit (sets or clears zero flag)
+    res FLAG_AI_ACTED_SW_ITEM,[hl] ; resets the already-acted bit (does not affect flags)
     pop hl
     ret
 
@@ -56469,7 +56328,7 @@ CheckandResetEnemyActedBit:
 SetEnemyActedBit:
     push hl
     ld hl,wUnusedC000
-    set 1,[hl] ; sets the already-acted bit
+    set FLAG_AI_ACTED_SW_ITEM,[hl] ; sets the already-acted bit
     pop hl
     ret
 
@@ -56524,14 +56383,13 @@ SelectEnemyMove:
     and $21      ; using fly/dig or thrash/petal dance
     ret nz
     ld a,[W_PLAYERBATTSTATUS1]
-    bit 5,a    ; caught in player's multi-turn move (e.g. wrap)
+    bit USING_TRAPPING_MOVE,a    ; caught in player's multi-turn move (e.g. wrap)
     jr z,.notCaughtInWrap
 .unableToMove
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
     call nz,NoAttackAICall ;joenote - get ai routines. flag register is preserved
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-    ld a,$ff
-    jp .done
+    ret
 .notCaughtInWrap
 
 ; PP ► ENERGY - DONE
@@ -56592,11 +56450,7 @@ HealEffect:
 TransformEffect:
     BANKSWITCH_JUMP TransformEffect_
 
-; Free
-
-SECTION "Func_3d605",ROMX[$5605],BANK[$F]
-
-Func_3d605: ; 3d605 (f:5605)
+Func_3d605:
     ld a,$ff
     ld [$cc3e],a
     ld a,[wPlayerMoveListIndex] ; $cc2e
@@ -56605,7 +56459,7 @@ Func_3d605: ; 3d605 (f:5605)
     ld a,[$cd6a]
     and a
     jr nz,.asm_3d629
-    ld a,[wPlayerSelectedMove] ; $ccdc
+    ld a,[wPlayerSelectedMove]
     cp $a5
     ld b,$e
     jr z,.asm_3d62f
@@ -56647,21 +56501,19 @@ Func_3d605: ; 3d605 (f:5605)
 ; ExecutePlayerMove
 ; ──────────────────────────────────────────
 
-ExecutePlayerMove: ; 3d65e (f:565e)
-    xor a
-    ld [H_WHOSETURN],a ; set player's turn
-    ld a,[wPlayerSelectedMove] ; $ccdc
+ExecutePlayerMove:
+    ld a,[$cd6a] ; ActionResultOrTookBattleTurn
+    and a ; has the player already used the turn (e.g. by using an item, trying to run or switching pokemon)
+    jp nz,ExecutePlayerMoveDone
+    ld a,[wPlayerSelectedMove]
     inc a
-    jp z,ExecutePlayerMoveDone ; for selected move = FF, skip most of player's turn
+    jp z,CheckPlayerTrappedAndDone ; for selected move = FF, skip most of player's turn
     xor a
     ld [W_MOVEMISSED],a ; $d05f
     ld [$cced],a ; MonIsDisobedient
     ld [$ccf4],a ; MoveDidntMiss
     ld a,10
     ld [$d05b],a ; DamageMultipliers
-    ld a,[$cd6a] ; ActionResultOrTookBattleTurn
-    and a ; has the player already used the turn (e.g. by using an item, trying to run or switching pokemon)
-    jp nz,ExecutePlayerMoveDone
     call PrintGhostText
     jp z,ExecutePlayerMoveDone
     call CheckPlayerStatusConditions
@@ -56852,11 +56704,36 @@ ExecutePlayerMoveDone:
     ld b,1
     ret
 
+CheckPlayerTrappedAndDone:
+    ld a,[W_ENEMYBATTSTATUS1]
+    bit USING_TRAPPING_MOVE,a
+    jr z,.done
+    ld hl,$d06f ; EnemyNumAttacksLeft
+    ld a,[hl]
+    and a
+    jr z,.FreeMove
+    dec [hl]
+    ;~DONE:Trap
+    ld hl,CantMoveText
+    jr nz,.end
+    ld hl,W_ENEMYBATTSTATUS1
+    res USING_TRAPPING_MOVE,[hl]
+.FreeMove
+    ld hl,FreeMoveText
+.end
+    call DrawPlayerHUDAndPrintText
+.done
+    jr ExecutePlayerMoveDone
+
 ; ──────────────────────────────────────────
 
-SECTION "PrintGhostText",ROMX[$5811],BANK[$f]
+MultiHitText:
+    TX_FAR _MultiHitText
+    db "@"
 
-PrintGhostText: ; 3d811 (f:5811)
+; ──────────────────────────────────────────
+
+PrintGhostText:
 ; print the ghost battle messages
     call IsGhostBattle
     ret nz
@@ -56866,26 +56743,20 @@ PrintGhostText: ; 3d811 (f:5811)
     ld a,[W_PLAYERMONSTATUS] ; player’s turn
     and a,SLP | FRZ
     ret nz
-    ld hl,ScaredText
+    ld hl,.ScaredText
     call PrintText
     xor a
     ret
 .Ghost ; ghost’s turn
-    ld hl,GetOutText
+    ld hl,.GetOutText
     call PrintText
     xor a
     ret
-
-ScaredText: ; 3d830 (f:5830)
+.ScaredText
     TX_FAR _ScaredText
     db "@"
-
-GetOutText: ; 3d835 (f:5835)
+.GetOutText
     TX_FAR _GetOutText
-    db "@"
-
-MultiHitText:
-    TX_FAR _MultiHitText
     db "@"
 
 ; ──────────────────────────────────────────────────────────────────────
@@ -56926,21 +56797,18 @@ CheckPlayerStatusConditions:
 
 .WakeUp
     ld hl,WokeUpText
-    call .DrawHudAndPrintText ; call PrintText
+    call DrawPlayerHUDAndPrintText
     call IsGhostBattle
     jr z,.ExecutePlayerMoveDone
     ; ft
 
 .HeldInPlaceCheck
     ld a,[W_ENEMYBATTSTATUS1]
-    bit 5,a
+    bit USING_TRAPPING_MOVE,a
     jr z,.FlinchedCheck
-    ld hl,CantMoveText
-    call PrintText
-    ; ft
-
-.ExecutePlayerMoveDone
-    ld hl,ExecutePlayerMoveDone
+    ;ld hl,CantMoveText
+    ;call PrintText
+    ld hl,CheckPlayerTrappedAndDone
     jp .Func_3da37
 
 .FlinchedCheck
@@ -56950,7 +56818,11 @@ CheckPlayerStatusConditions:
     res 3,[hl]
     ld hl,FlinchedText
     call PrintText
-    jr .ExecutePlayerMoveDone
+    ; ft
+
+.ExecutePlayerMoveDone
+    ld hl,ExecutePlayerMoveDone
+    jp .Func_3da37
 
 .HyperBeamCheck
     ld hl,W_PLAYERBATTSTATUS2
@@ -56983,7 +56855,7 @@ CheckPlayerStatusConditions:
     ld hl,W_PLAYERBATTSTATUS1
     res 7,[hl]
     ld hl,ConfusedNoMoreText
-    call .DrawHudAndPrintText ; call PrintText
+    call DrawPlayerHUDAndPrintText
     jr .next3
 .next4
     ld hl,IsConfusedText
@@ -56997,7 +56869,7 @@ CheckPlayerStatusConditions:
     jr c,.next3
     ld hl,W_PLAYERBATTSTATUS1
     ld a,[hl]
-    and a,$80
+    and (1<<CONFUSED)
     ld [hl],a
     call PlayerHurtItself
     jr .MonHurtItselfOrFullyParalysed ; 5952
@@ -57005,7 +56877,7 @@ CheckPlayerStatusConditions:
     ld a,[$CCEE]
     and a
     jr z,.ParalysisCheck ; 593E
-    ld hl,wPlayerSelectedMove ; $CCDC
+    ld hl,wPlayerSelectedMove
     cp [hl]
     jr nz,.ParalysisCheck
     call Func_3da88
@@ -57017,14 +56889,11 @@ CheckPlayerStatusConditions:
     call GenRandomInBattle ; random number
     cp $3F
     jr nc,.next7
+    call .ResetBattleStatus
     ld hl,FullyParalyzedText
-    call PrintText
+    call DrawHUDsAndPrintText
 .MonHurtItselfOrFullyParalysed
-    ld hl,W_PLAYERBATTSTATUS1
-    ld a,[hl]
-    and %10001100 ; Reset also invulnerablility
-    ld [hl],a
-    inc hl
+    ld hl,W_PLAYERBATTSTATUS2
     res USING_FLY,[hl]
     dec hl
     ld a,[W_PLAYERMOVEEFFECT]
@@ -57042,21 +56911,7 @@ CheckPlayerStatusConditions:
     ld hl,W_PLAYERBATTSTATUS1
     bit 0,[hl]
     jr z,.next10 ; 59D0
-;joenote - done elsewhere using PlayerBideAccum
-;    xor a
-;    ld [W_PLAYERMOVENUM],a
-;    ld hl,$D0D7
-;    ld a,[hli]
-;    ld b,a
-;    ld c,[hl]
-;    ld hl,$D075
-;    ld a,[hl]
-;    add c
-;    ld [hld],a
-;    ld a,[hl]
-;    adc b
-;    ld [hl],a
-    ld hl,$D06A
+    ld hl,$D06A ; PlayerNumAttacksLeft
     dec [hl]
     jp nz,.ExecutePlayerMoveDone
     ld hl,W_PLAYERBATTSTATUS1
@@ -57086,13 +56941,13 @@ CheckPlayerStatusConditions:
     ld hl,handleIfPlayerMoveMissed ; $5705
     jr .Func_3da37
 .next10
-    bit 1,[hl]
+    bit THRASHING_ABOUT,[hl]
     jr z,.next13 ; 59FF
-    ds 2 ; ld a,THRASH
-    ds 3 ; ld [W_PLAYERMOVENUM],a
+    ; ld a,THRASH
+    ; ld [W_PLAYERMOVENUM],a
     ld hl,ThrashingAboutText
     call PrintText
-    ld hl,$D06A
+    ld hl,$D06A ; PlayerNumAttacksLeft
     dec [hl]
     ld hl,PlayerCalcMoveDamage ; $56dc
     jr nz,.Func_3da37
@@ -57108,13 +56963,13 @@ CheckPlayerStatusConditions:
     pop hl
     jr .Func_3da37
 .next13
-    bit 5,[hl]
+    bit USING_TRAPPING_MOVE,[hl]
     jr z,.Func_3da1a
     ld hl,AttackContinuesText
     call PrintText
-    ld a,[$D06A]
-    dec a
-    ld [$D06A],a
+    ;ld hl,$D06A ; PlayerNumAttacksLeft
+    ;dec [hl]
+    ;~DONE:Trap
     ld hl,getPlayerAnimationType ; $5714
     jr .Func_3da37
 
@@ -57140,11 +56995,12 @@ CheckPlayerStatusConditions:
     and a
     ret
 
-.DrawHudAndPrintText
-    push hl
-    call DrawPlayerHUDAndHPBar
-    pop hl
-    jp PrintText
+.ResetBattleStatus
+    ld hl,W_PLAYERBATTSTATUS1
+    ld a,[hl]
+    and (1<<ATTACKING_MULTIPLE_TIMES)|(1<<FLINCHED)|(1<<CONFUSED)
+    ld [hl],a
+    ret
 
 ; ──────────────────────────────────────────────────────────────────────
 
@@ -57160,12 +57016,6 @@ BideAccumCommon:
     ld a,1
     ld [$CCF4],a ; MoveDidntMiss
     ret
-
-DrawHudAndPrintText:
-    push hl
-    call DrawHUDsAndHPBars
-    pop hl
-    jp PrintText
 
 GetSideEffectType_Player:
     ld a,[W_PLAYERMOVETYPE]
@@ -57258,7 +57108,7 @@ CantMoveText: ; 3da83 (f:5a83)
     db "@"
 
 Func_3da88: ; 3da88 (f:5a88)
-    ld hl,wPlayerSelectedMove ; $ccdc
+    ld hl,wPlayerSelectedMove
     ld de,W_PLAYERBATTSTATUS1 ; $d062
     ld a,[H_WHOSETURN] ; $FF00+$f3
     and a
@@ -57281,7 +57131,7 @@ UnnamedText_3daa8: ; 3daa8 (f:5aa8)
 
 PlayerHurtItself: ; 3daad (f:5aad)
     call SetCounterToMiss ; ld hl,HurtItselfText ; $5a65
-    call PrintText
+    call DrawHUDsAndPrintText
     ld hl,W_ENEMYMONDEFENSE ; $cff8
     ld a,[hli]
     push af
@@ -57472,7 +57322,7 @@ PrintMoveFailureText: ; 3dbe2 (f:5be2)
     ; if you get here, the mon used jump kick or hi jump kick and missed
 
     ld hl,wUnusedC000
-    set 7,[hl] ; setting this bit causes counter to miss
+    set FLAG_AI_FRC_CNTR_MISS,[hl] ; setting this bit causes counter to miss
 
     ld hl,wBackupDamage
     ld a,[hli]
@@ -57636,7 +57486,7 @@ CheckForDisobedience: ; 3dc88 (f:5c88)
     ld a,[$ccee]
     and a
     jr nz,.monDoesNothing
-    ld a,[wPlayerSelectedMove] ; $ccdc
+    ld a,[wPlayerSelectedMove]
     cp $a5
     jr z,.monDoesNothing
 ; PP ► ENERGY - DONE
@@ -57668,7 +57518,7 @@ CheckForDisobedience: ; 3dc88 (f:5c88)
     ld hl,W_PLAYERMONMOVES
     add hl,bc
     ld a,[hl]
-    ld [wPlayerSelectedMove],a ; $ccdc
+    ld [wPlayerSelectedMove],a
     call GetCurrentMove
 .Obey
     ld a,$1
@@ -57721,9 +57571,13 @@ SetDEAndLoadMonFrontSprite:
 
 SetCounterToMiss:
     ld hl,wUnusedC000
-    set 7,[hl] ; setting this bit causes counter to miss
+    set FLAG_AI_FRC_CNTR_MISS,[hl] ; setting this bit causes counter to miss
     ld hl,HurtItselfText ; $5a65
     ret
+
+FreeMoveText:
+    TX_FAR _FreeMoveText
+    db "@"
 
 SECTION "UnnamedText_3ddb6",ROMX[$5db6],BANK[$F]
 
@@ -58164,16 +58018,6 @@ INCBIN "baserom.gbc",$3e01e,$3e023 - $3e01e
 CriticalHitTest:
     BANKSWITCH_JUMP _CriticalHitTest_NoBug
 
-ResetLeechSeedFlagAndReadPlayerMonCurHPAndStatus:
-    ;joenote - zero the damage from last round if not using a trapping move
-    call CheckTrappingToResetDamage
-    ;joenote - clear custom battle flags
-    ld a,[wUnusedC000]
-    res 7,a ;reset the bit that causes counter to miss
-    res 6,a ;reset the bit that specifies a leech seed effect
-    ld [wUnusedC000],a
-    jp ReadPlayerMonCurHPAndStatus
-
 CheckNotEscapeWildPokemon:
     push hl
     BANKSWITCH _CheckNotEscapeWildPokemon
@@ -58189,9 +58033,17 @@ DrawCurrentMonGenderInBattle:
     ret
 
 ResetBattleFlagAndLoadCurrentOpponent:
+    ; FLAG_AI_SHOULD_SWITCH
+    ; FLAG_AI_ACTED_SW_ITEM
+    ; FLAG_AI_CANT_USE_MOVE
+    ; FLAG_AI_PLYR_MOVE_EFF
+    ; FLAG_AI_CUR_MV_STATIC
+    ; FLAG_AI_TRAINR_SWITCH
+    ; FLAG_AI_PSN_TOXIC_ALG
+    ; FLAG_AI_FRC_CNTR_MISS
     xor a
-    ld [wUnusedC000],a;joenote - clear custom ai bits and battle flags at battle start
-    ld [wUnusedD366],a;joenote - clear ai switch tracker bits
+    ld [wUnusedC000],a ; joenote - clear custom ai bits and battle flags at battle start
+    ld [wUnusedD366],a ; joenote - clear ai switch tracker bits
     ld a,[W_CUROPPONENT] ; $d059
     ret
 
@@ -58854,14 +58706,7 @@ AdjustDamageForMoveType:
     jp .loop
 .done
     ret
-
-HandleEnemySwitchingOrUsingAnItemAndThenExecutePlayerMove:
-    ld a,$1
-    ld [H_WHOSETURN],a
-    BANKSWITCH TrainerAI
-    call c,SetEnemyActedBit ;if carry was set from TrainerAI, set the bit indicating the ai trainer switched or used an item
-    jp ExecutePlayerMove ; execute player move ;note: this function writes zero to H_WHOSETURN
-
+    
 HandleMenuInputLockedDuringDebugEnemyMove:
     ld hl,wDebugEnemyMoveBit7
     bit 7,[hl]
@@ -58949,18 +58794,20 @@ ZeroLastDamage:
 
 TrappingEffect:
     ld hl,wUnusedC000
-    set 3,[hl]
+    set FLAG_AI_PLYR_MOVE_EFF,[hl]
     ld hl,W_PLAYERBATTSTATUS1 ; $d062
-    ld de,$d06a
+    ld de,$d06a ; PlayerNumAttacksLeft
+    ld bc,wEnemySelectedMove
     ld a,[H_WHOSETURN] ; $FF00+$f3
     and a
     jr z,.done
     ld hl,wUnusedC000
-    res 3,[hl]
+    res FLAG_AI_PLYR_MOVE_EFF,[hl]
     ld hl,W_ENEMYBATTSTATUS1 ; $d067
-    ld de,$d06f
+    ld de,$d06f ; EnemyNumAttacksLeft
+    ld bc,wPlayerSelectedMove
 .done
-    bit 5,[hl]
+    bit USING_TRAPPING_MOVE,[hl]
     ret nz
     push hl
     push bc
@@ -58975,7 +58822,9 @@ TrappingEffect:
     ;call ClearHyperBeam ; since this effect is called before testing whether the move will hit,
                          ; the target won't need to recharge even if the trapping move missed
                          ; joenote - will do this later under ApplyAttackToEnemy/Player functions
-    set 5,[hl]
+    set USING_TRAPPING_MOVE,[hl]
+    ld a,$FF ; null SelectedMove
+    ld [bc],a
     call GenRandomInBattle
     and $3
     cp $2
@@ -58984,8 +58833,13 @@ TrappingEffect:
     and $3
 .setTrappingCounter
     inc a
+    inc a
     ld [de],a
-    ret
+    ld hl,.TrappingEffectText
+    jp DrawHUDsAndPrintText
+.TrappingEffectText
+    TX_FAR _TrappingEffectText
+    db "@"
 
 LoadEnemyMonData_GetAlternateMonHeader:
     BANKSWITCH LoadEnemyMonData_GetAlternateMonHeader_
@@ -59040,7 +58894,7 @@ MoveHitTest:
     cp DREAM_EATER_EFFECT
     jr nz,.swiftCheck
     ld a,[bc]
-    and a,$07 ; is the target pokemon sleeping?
+    and a,SLP ; is the target pokemon sleeping?
     jr z,.moveMissed2
 .swiftCheck
     ld a,[de]
@@ -59080,6 +58934,7 @@ MoveHitTest:
     ld a,[H_WHOSETURN]
     and a
     jr nz,.enemyTurn
+
 .playerTurn
 ; this checks if the move effect is disallowed by mist
     ld a,[W_PLAYERMOVEEFFECT]
@@ -59100,21 +58955,23 @@ MoveHitTest:
 ; function is not called when those moves are used
 ; XXX are there are any others like those three?
     ld a,[W_ENEMYBATTSTATUS2]
-    bit 1,a ; PROTECTED_BY_MIST
+    bit PROTECTED_BY_MIST,a
     jr nz,.moveMissed
 .skipEnemyMistCheck
     ld a,[W_PLAYERBATTSTATUS2]
-    bit 0,a ; USING_X_ACCURACY ; is the player using X Accuracy?
+    bit USING_X_ACCURACY,a ; is the player using X Accuracy?
     jr z,.calcHitChance
     ; if so, always hit regardless of accuracy/evasion
-.player_ohko_xacc    ;joenote - player ohko moves now ignore x accuracy
-    ; this section is entered if the player is using x accuracy
-    ld a,[W_PLAYERMOVEEFFECT] ; load the move effect
-    cp OHKO_EFFECT            ; check if it's an ohko move
-    ret nz                    ; if not, the x accuracy skips hit chance
+
+    ld a,[W_PLAYERMOVEEFFECT]
+    call .CheckDontMissEffect
+    ret c
+
     jr .calcHitChance         ; else do normal accuracy checks
+
 .moveMissed2
     jr .moveMissed
+
 .enemyTurn
     ld a,[W_ENEMYMOVEEFFECT]
     cp ATTACK_DOWN1_EFFECT
@@ -59129,21 +58986,21 @@ MoveHitTest:
 .playerMistCheck
 ; similar to enemy mist check
     ld a,[W_PLAYERBATTSTATUS2]
-    bit 1,a ; PROTECTED_BY_MIST
+    bit PROTECTED_BY_MIST,a
     jr nz,.moveMissed
 .skipPlayerMistCheck
     ld a,[W_ENEMYBATTSTATUS2]
-    bit 0,a ; USING_X_ACCURACY ; is the enemy using X Accuracy?
+    bit USING_X_ACCURACY,a ; is the enemy using X Accuracy?
     jr z,.calcHitChance
     ; if so, always hit regardless of accuracy/evasion
-.enemy_ohko_xacc    ;joenote - enemy ohko moves now ignore x accuracy
-    ; this section is entered if the enemy is using x accuracy
-    ld a,[W_ENEMYMOVEEFFECT] ; load the move effect
-    cp OHKO_EFFECT           ; check if it's an ohko move
-    ret nz                   ; if not, the x accuracy skips hit chance
-    ;jr .calcHitChance       ; else do normal accuracy checks
+    
+    ld a,[W_ENEMYMOVEEFFECT]
+    call .CheckDontMissEffect
+    ret c
+    ; ft
+
 .calcHitChance
-    call CalcHitChance ; scale the move accuracy according to attacker's accuracy and target's evasion
+    call .CalcHitChance ; scale the move accuracy according to attacker's accuracy and target's evasion
     ld a,[W_PLAYERMOVEACCURACY]
     ld b,a
     ld a,[H_WHOSETURN]
@@ -59157,6 +59014,7 @@ MoveHitTest:
     call GenRandomInBattle ; random number
     cp b
     ret c
+
 .moveMissed
     ld hl,W_DAMAGE
     push de
@@ -59181,11 +59039,51 @@ MoveHitTest:
 .playerTurn2
     ld hl,W_PLAYERBATTSTATUS1
 .end
-    res 5,[hl] ; end multi-turn attack e.g. wrap
+    res USING_TRAPPING_MOVE,[hl] ; end multi-turn attack e.g. wrap
     ret
 
+.CheckDontMissEffect
+    ld hl,.DontMissEffectList
+    ld de,1
+    jp IsInArray
+
+.DontMissEffectList
+    db ACCURACY_DOWN_SIDE2_EFFECT
+    db ATTACK_DOWN_SIDE1_EFFECT
+    db ATTACK_TWICE_EFFECT
+    db BURN_SIDE_EFFECT2
+    db CHARGE_EFFECT
+    db CONFUSION_SIDE_EFFECT
+    db DEFENSE_DOWN_SIDE1_EFFECT
+    db DRAIN_HP_EFFECT
+    db DREAM_EATER_EFFECT
+    db EXPLODE_EFFECT
+    db FLINCH_SIDE_EFFECT1
+    db FLINCH_SIDE_EFFECT2
+    db FLY_EFFECT
+    db FREEZE_SIDE_EFFECT
+    db HYPER_BEAM_EFFECT
+    db JUMP_KICK_EFFECT
+    db NO_ADDITIONAL_EFFECT
+    db PARALYZE_SIDE_EFFECT1
+    db PARALYZE_SIDE_EFFECT2
+    db PAY_DAY_EFFECT
+    db POISON_SIDE_EFFECT1
+    db POISON_SIDE_EFFECT2
+    db RAGE_EFFECT
+    db RECOIL_EFFECT
+    db SPECIAL_DAMAGE_EFFECT
+    db SPECIAL_DOWN_SIDE1_EFFECT
+    db SPEED_DOWN_SIDE1_EFFECT
+    db SPEED_DOWN_SIDE2_EFFECT
+    db SUPER_FANG_EFFECT
+    db THRASH_PETAL_DANCE_EFFECT
+    db TWINEEDLE_EFFECT
+    db TWO_TO_FIVE_ATTACKS_EFFECT
+    db $FF
+
+.CalcHitChance
 ; values for player turn
-CalcHitChance:
     ld hl,W_PLAYERMOVEACCURACY
     ld a,[H_WHOSETURN]
     and a
@@ -59294,7 +59192,7 @@ RandomizeDamage:
 ExecuteEnemyMove:
     ld a,[wEnemySelectedMove] ; $ccdd
     inc a
-    jp z,ExecuteEnemyMoveDone
+    jp z,CheckEnemyTrappedAndDone
     call PrintGhostText
     jp z,ExecuteEnemyMoveDone
     ld a,[W_ISLINKBATTLE] ; $d12b
@@ -59512,6 +59410,27 @@ HitXTimesText:
     TX_FAR _HitXTimesText
     db "@"
 
+CheckEnemyTrappedAndDone:
+    ld a,[W_PLAYERBATTSTATUS1]
+    bit USING_TRAPPING_MOVE,a
+    jr z,.done
+    ld hl,$d06a ; PlayerNumAttacksLeft
+    ld a,[hl]
+    and a
+    jr z,.FreeMove
+    dec [hl]
+    ;~DONE:Trap
+    ld hl,CantMoveText
+    jr nz,.end
+    ld hl,W_PLAYERBATTSTATUS1
+    res USING_TRAPPING_MOVE,[hl]
+.FreeMove
+    ld hl,FreeMoveText
+.end
+    call DrawEnemyHUDAndPrintText
+.done
+    jr ExecuteEnemyMoveDone
+
 ; ──────────────────────────────────────────
 
 QuarterSpeedDueToParalysisOrHalveAttackDueToBurn_Down:
@@ -59558,19 +59477,16 @@ CheckEnemyStatusConditions:
 
 .WakeUp
     ld hl,WokeUpText
-    call .DrawHudAndPrintText ; call PrintText
+    call DrawEnemyHUDAndPrintText
     ; ft
 
 .HeldInPlaceCheck
     ld a,[W_PLAYERBATTSTATUS1] ; $d062
-    bit 5,a
+    bit USING_TRAPPING_MOVE,a
     jp z,.FlinchedCheck
-    ld hl,CantMoveText ; $5a83
-    call PrintText
-    ; ft
-
-.ExecuteEnemyMoveDone
-    ld hl,ExecuteEnemyMoveDone
+    ;ld hl,CantMoveText ; $5a83
+    ;call PrintText
+    ld hl,CheckEnemyTrappedAndDone
     jp .Func_3eab8
 
 .FlinchedCheck
@@ -59580,7 +59496,11 @@ CheckEnemyStatusConditions:
     res 3,[hl]
     ld hl,FlinchedText ; $5a51
     call PrintText
-    jr .ExecuteEnemyMoveDone
+    ; ft
+
+.ExecuteEnemyMoveDone
+    ld hl,ExecuteEnemyMoveDone
+    jp .Func_3eab8
 
 .HyperBeamCheck
     ld hl,W_ENEMYBATTSTATUS2 ; $d068
@@ -59613,7 +59533,7 @@ CheckEnemyStatusConditions:
     ld hl,W_ENEMYBATTSTATUS1 ; $d067
     res 7,[hl]
     ld hl,ConfusedNoMoreText
-    call .DrawHudAndPrintText ; call PrintText
+    call DrawEnemyHUDAndPrintText
     jp .next3
 .next4
     ld hl,IsConfusedText ; $5a60
@@ -59627,7 +59547,7 @@ CheckEnemyStatusConditions:
     jr c,.next3
     ld hl,W_ENEMYBATTSTATUS1 ; $d067
     ld a,[hl]
-    and $80
+    and (1<<CONFUSED)
     ld [hl],a
     call EnemyHurtItself
     jr .MonHurtItselfOrFullyParalysed
@@ -59647,14 +59567,11 @@ CheckEnemyStatusConditions:
     call GenRandomInBattle
     cp $3f
     jr nc,.next7
+    call .ResetBattleStatus
     ld hl,FullyParalyzedText ; $5a4c
-    call PrintText
+    call DrawHUDsAndPrintText
 .MonHurtItselfOrFullyParalysed
-    ld hl,W_ENEMYBATTSTATUS1 ; $d067
-    ld a,[hl]
-    and %10001100 ; Reset also invulnerablility
-    ld [hl],a
-    inc hl
+    ld hl,W_ENEMYBATTSTATUS2
     res USING_FLY,[hl]
     dec hl
     ld a,[W_ENEMYMOVEEFFECT] ; $cfcd
@@ -59672,21 +59589,7 @@ CheckEnemyStatusConditions:
     ld hl,W_ENEMYBATTSTATUS1 ; $d067
     bit 0,[hl]
     jr z,.next10
-;joenote - doing this elsewhere with function EnemyBideAccum
-;    xor a
-;    ld [W_ENEMYMOVENUM],a ; $cfcc
-;    ld hl,W_DAMAGE ; $d0d7
-;    ld a,[hli]
-;    ld b,a
-;    ld c,[hl]
-;    ld hl,$cd06
-;    ld a,[hl]
-;    add c
-;    ld [hld],a
-;    ld a,[hl]
-;    adc b
-;    ld [hl],a
-    ld hl,$d06f
+    ld hl,$d06f ; EnemyNumAttacksLeft
     dec [hl]
     jp nz,.ExecuteEnemyMoveDone
     ld hl,W_ENEMYBATTSTATUS1 ; $d067
@@ -59717,13 +59620,13 @@ CheckEnemyStatusConditions:
     ld hl,handleIfEnemyMoveMissed ; $6782
     jr .Func_3eab8
 .next10
-    bit 1,[hl]
+    bit THRASHING_ABOUT,[hl]
     jr z,.next13
-    ld a,$25
-    ld [W_ENEMYMOVENUM],a ; $cfcc
+    ; ld a,THRASH
+    ; ld [W_ENEMYMOVENUM],a
     ld hl,ThrashingAboutText ; $5a79
     call PrintText
-    ld hl,$d06f
+    ld hl,$d06f ; EnemyNumAttacksLeft
     dec [hl]
     ld hl,EnemyCalcMoveDamage ; $6750
     jr nz,.Func_3eab8
@@ -59739,12 +59642,13 @@ CheckEnemyStatusConditions:
     pop hl
     jr .Func_3eab8
 .next13
-    bit 5,[hl]
+    bit USING_TRAPPING_MOVE,[hl]
     jr z,.Func_3ea9b
     ld hl,AttackContinuesText ; $5a7e
     call PrintText
-    ld hl,$d06f
-    dec [hl]
+    ;ld hl,$d06f ; EnemyNumAttacksLeft
+    ;dec [hl]
+    ;~DONE:Trap
     ld hl,GetEnemyAnimationType ; $6794
     jr .Func_3eab8
 
@@ -59770,17 +59674,18 @@ CheckEnemyStatusConditions:
     and a
     ret
 
-.DrawHudAndPrintText
-    push hl
-    call DrawEnemyHUDAndHPBar
-    pop hl
-    jp PrintText
+.ResetBattleStatus
+    ld hl,W_ENEMYBATTSTATUS1
+    ld a,[hl]
+    and (1<<ATTACKING_MULTIPLE_TIMES)|(1<<FLINCHED)|(1<<CONFUSED)
+    ld [hl],a
+    ret
 
 ; ──────────────────────────────────────────────────────────────────────
 
 EnemyHurtItself:
     call SetCounterToMiss ; ld hl,HurtItselfText ; $5a65
-    call PrintText
+    call DrawHUDsAndPrintText
     ld hl,W_PLAYERMONDEF
     ld a,[hli]
     push af
@@ -59884,7 +59789,7 @@ GetCurrentMove:
     bit 0,a
     ld a,[$ccd9]
     jr nz,.selected
-    ld a,[wPlayerSelectedMove] ; $ccdc
+    ld a,[wPlayerSelectedMove]
 .selected
     ld [$d0b5],a
     dec a
@@ -60072,7 +59977,7 @@ DoBattleTransitionAndInitBatVar:
 .asm_3ec4d
     call DelayFrame
     PREDEF Func_7096d
-    BANKSWITCH LoadHudAndHpBarAndStatusTilePatterns
+    call LoadHpBarAndStatusTilePatterns
     ld a,$1
     ld [H_AUTOBGTRANSFERENABLED],a ; $FF00+$ba
     ld a,$ff
@@ -60177,9 +60082,7 @@ ApplyBurnAndParalysisPenalties:
     ld [hl],a
     ret
 
-SECTION "QuarterSpeedDueToParalysis",ROMX[$6d27],BANK[$f]
-
-QuarterSpeedDueToParalysis: ; 3ed27 (f:6d27)
+QuarterSpeedDueToParalysis:
     ld a,[H_WHOSETURN] ; $FF00+$f3
     and a
     jr z,.asm_3ed48
@@ -60221,7 +60124,7 @@ QuarterSpeedDueToParalysis: ; 3ed27 (f:6d27)
     ld [hl],b
     ret
 
-HalveAttackDueToBurn: ; 3ed64 (f:6d64)
+HalveAttackDueToBurn:
     ld a,[H_WHOSETURN] ; $FF00+$f3
     and a
     jr z,.asm_3ed81
@@ -60396,41 +60299,9 @@ MoveHitTestPlus:
     and a
     ret
 
-SECTION "LoadHudAndHpBarAndStatusTilePatterns",ROMX[$6e58],BANK[$f]
+; Free
 
-LoadHudAndHpBarAndStatusTilePatterns: ; 3ee58 (f:6e58)
-    call LoadHpBarAndStatusTilePatterns
-
-LoadHudTilePatterns: ; 3ee5b (f:6e5b)
-    ld a,[rLCDC] ; $FF00+$40
-    add a
-    jr c,.asm_3ee7c
-    ld hl,BattleHudTiles1 ; $6080
-    ld de,$96d0
-    ld bc,$18
-    ld a,BANK(BattleHudTiles1)
-    call FarCopyDataDouble
-    ld hl,BattleHudTiles2 ; $6098
-    ld de,$9730
-    ld bc,$30
-    ld a,BANK(BattleHudTiles2)
-    jp FarCopyDataDouble
-.asm_3ee7c
-    ld de,BattleHudTiles1 ; $6080
-    ld hl,$96d0
-    ld bc,(BANK(BattleHudTiles1) << 8) + $03
-    call CopyVideoDataDouble
-    ld de,BattleHudTiles2 ; $6098
-    ld hl,$9730
-    ld bc,(BANK(BattleHudTiles2) << 8) + $06
-    jp CopyVideoDataDouble
-
-PrintEmptyString: ; 3ee94 (f:6e94)
-    ld hl,TerminatorText_3ee9a ; $6e9a
-    jp PrintText
-
-TerminatorText_3ee9a: ; 3ee9a (f:6e9a)
-    db "@"
+SECTION "GenRandomInBattle",ROMX[$6e9b],BANK[$f]
 
 ; generates a random number unless in link battle
 ; stores random number in A
@@ -60952,7 +60823,7 @@ SleepEffect:
     ld [de],a
     ld hl,.FellAsleepText ; $7245
     call PlayCurrentMoveAnimation2
-    jp DrawHudAndPrintText
+    jp DrawHUDsAndPrintText
 .attackMissed
     call PlayCurrentMoveAnimation
     jp PrintMoveFailureText
@@ -61033,10 +60904,10 @@ PoisonEffect:
     jr z,.regularPoisonEffect
     ld a,b
     call PlayBattleAnimation2
-    jp DrawHudAndPrintText
+    jp DrawHUDsAndPrintText
 .regularPoisonEffect
     call PlayCurrentMoveAnimation2
-    jp DrawHudAndPrintText
+    jp DrawHUDsAndPrintText
 .attackMissed
     ld hl,PrintMoveFailureText
     jr .checkEnd
@@ -61124,7 +60995,7 @@ FreezeBurnParalyzeEffect:
     call HalveAttackDueToBurn
     call PlayA9BattleAnimation
     ld hl,.UnnamedText_3f3d8
-    jr .DrawHudAndPrintText
+    jr .DrawHUDsAndPrintText
 .freeze1
     bit FRZ_Bit,[hl]
     set FRZ_Bit,[hl]
@@ -61135,7 +61006,7 @@ FreezeBurnParalyzeEffect:
     ld [hl],a
     call PlayA9BattleAnimation
     ld hl,.UnnamedText_3f3dd
-    jr .DrawHudAndPrintText
+    jr .DrawHUDsAndPrintText
 
 .OpponentAttacker
     ld a,[W_PLAYERMONSTATUS]
@@ -61171,7 +61042,7 @@ FreezeBurnParalyzeEffect:
     call HalveAttackDueToBurn
     call PlayC7BattleAnimation
     ld hl,.UnnamedText_3f3d8
-    jr .DrawHudAndPrintText
+    jr .DrawHUDsAndPrintText
 .freeze2
     bit FRZ_Bit,[hl]
     set FRZ_Bit,[hl]
@@ -61182,7 +61053,7 @@ FreezeBurnParalyzeEffect:
     ld [hl],a
     call PlayC7BattleAnimation
     ld hl,.UnnamedText_3f3dd
-    jr .DrawHudAndPrintText
+    jr .DrawHUDsAndPrintText
 
 .UnnamedText_3f3d8
     TX_FAR _UnnamedText_3f3d8
@@ -61191,8 +61062,8 @@ FreezeBurnParalyzeEffect:
     TX_FAR _UnnamedText_3f3dd
     db "@"
 
-.DrawHudAndPrintText
-    jp DrawHudAndPrintText
+.DrawHUDsAndPrintText
+    jp DrawHUDsAndPrintText
 
 .AttackerTypeMatchOneOfDefenderTypesPlusException
     push hl
@@ -61665,13 +61536,13 @@ StatModifierRatios: ; 3f6cb (f:76cb)
 BideEffect: ; 3f6e5 (f:76e5)
     ld hl,W_PLAYERBATTSTATUS1
     ld de,W_NUMHITS
-    ld bc,$d06a
+    ld bc,$d06a ; PlayerNumAttacksLeft
     ld a,[H_WHOSETURN]
     and a
     jr z,.asm_3f6fc
     ld hl,W_ENEMYBATTSTATUS1
     ld de,$cd05
-    ld bc,$d06f
+    ld bc,$d06f ; EnemyNumAttacksLeft
 .asm_3f6fc
     set 0,[hl]
     xor a
@@ -61691,12 +61562,12 @@ BideEffect: ; 3f6e5 (f:76e5)
 
 ThrashPetalDanceEffect: ; 3f717 (f:7717)
     ld hl,W_PLAYERBATTSTATUS1 ; $d062
-    ld de,$d06a
+    ld de,$d06a ; PlayerNumAttacksLeft
     ld a,[H_WHOSETURN] ; $FF00+$f3
     and a
     jr z,.asm_3f728
     ld hl,W_ENEMYBATTSTATUS1 ; $d067
-    ld de,$d06f
+    ld de,$d06f ; EnemyNumAttacksLeft
 .asm_3f728
     set 1,[hl]
     call GenRandomInBattle
@@ -61834,13 +61705,13 @@ SECTION "TwoToFiveAttacksEffect",ROMX[$7811],BANK[$f]
 
 TwoToFiveAttacksEffect: ; 3f811 (f:7811)
     ld hl,W_PLAYERBATTSTATUS1 ; $d062
-    ld de,$d06a
+    ld de,$d06a ; PlayerNumAttacksLeft
     ld bc,W_NUMHITS ; $d074
     ld a,[H_WHOSETURN] ; $FF00+$f3
     and a
     jr z,.asm_3f828
     ld hl,W_ENEMYBATTSTATUS1 ; $d067
-    ld de,$d06f
+    ld de,$d06f ; EnemyNumAttacksLeft
     ld bc,$cd05
 .asm_3f828
     bit 2,[hl]
@@ -62043,7 +61914,7 @@ ConfusionEffect:
     cp CONFUSION_SIDE_EFFECT
     call nz,PlayCurrentMoveAnimation2
     ld hl,.BecameConfusedText
-    jp DrawHudAndPrintText
+    jp DrawHUDsAndPrintText
 .BecameConfusedText
     TX_FAR _BecameConfusedText
     db "@"
@@ -62297,7 +62168,7 @@ PrintDidntAffectText:
 
 PrintMayNotAttackText:
     ld hl,UnnamedText_3fb74 ; $7b74
-    jp DrawHudAndPrintText
+    jp DrawHUDsAndPrintText
 
 UnnamedText_3fb74:
     TX_FAR _UnnamedText_3fb74
@@ -62633,7 +62504,7 @@ PrintEXPBar: ; Denim,ExpBar
     jr .loop
 .skip
     ld b,a
-    ld a,$c0
+    ld a,$70
     add c
 .loop2
     ld [hld],a
@@ -62642,7 +62513,7 @@ PrintEXPBar: ; Denim,ExpBar
     ld a,b
     and a
     jr nz,.loop
-    ld a,$c0
+    ld a,$70
     jr .loop2
 
 CalcEXPBarPixelLength:
@@ -62725,7 +62596,7 @@ AIGetTypeEffectiveness:
 ;        -also changed neutral value from $10 to $0A since it makes more sense
 ;        -and modifying this to take into account both types
     ld a,[wUnusedC000]
-    bit 3,a
+    bit FLAG_AI_PLYR_MOVE_EFF,a
     jr z,.EnemyMove
     ld a,[W_PLAYERMOVETYPE]
     ld de,W_ENEMYMONTYPES        ; [de] = types of enemy's pokemon
@@ -62797,36 +62668,34 @@ PlayBattleMusicAndDoBattleTransitionAndInitBatVar:
 ;used so only ai switching checks can run
 NoAttackAICall:
     push af ;preserve flags on stack
+    push hl
     ld a,[W_ISINBATTLE]
     dec a
-    jr z,.NoAttackAICall_exit ; exit if this is a wild encounter
+    jr z,.end ; exit if this is a wild encounter
     ;set the no-attack bit
-    ld a,[wUnusedC000]
-    set 2,a
-    ld [wUnusedC000],a
+    ld hl,wUnusedC000
+    set FLAG_AI_CANT_USE_MOVE,[hl]
     ;call ai routines
     BANKSWITCH AIEnemyTrainerChooseMoves
     ;joenote - reset the no-attack bit
-    ld a,[wUnusedC000]
-    res 2,a
-    ld [wUnusedC000],a
-.NoAttackAICall_exit
+    ld hl,wUnusedC000
+    res FLAG_AI_CANT_USE_MOVE,[hl]
+.end
+    pop hl
     pop af ;get flags from stack
     ret
 
 ;joenote - if enemy using trapping move, then end their move
-CheckTrappingMoveAndSetEnemyActedBitAndLoadHl:
+SwitchPlayerCheckTrapping:
     ld hl,W_ENEMYBATTSTATUS1
     bit USING_TRAPPING_MOVE,[hl]
-    res USING_TRAPPING_MOVE,[hl]
-    jr z,.end
+    ret z
+    ;~DONE:Trap
     xor a
     ld [$d06f],a ; wEnemyNumAttacksLeft
     ld a,$FF
     ld [wEnemySelectedMove],a
-    call SetEnemyActedBit
-.end
-    BANKSWITCH_JUMP RetreatMon
+    ret
 
 SetExplodeFlag:
     BANKSWITCH SetExplodeFlag_
@@ -63128,6 +62997,12 @@ PlayCurrentMoveAnimation_WithException_Common:
     pop hl
     pop de
     ret
+
+PrintEmptyString:
+    ld hl,.text
+    jp PrintText
+.text
+    db "@"
 
 SECTION "bank10",ROMX,BANK[$10]
 
@@ -63565,7 +63440,7 @@ ShowPokedexDataInternal: ; 402e2 (10:42e2)
     push af
     xor a
     ld [$ffd7],a
-    ; reset mon picture "just load" flag 
+    ; reset mon picture "just load" flag
     ld hl,wPokedexScreenJustLoadBit6
     res 6,[hl]
 
@@ -63613,7 +63488,7 @@ ShowPokedexDataInternal: ; 402e2 (10:42e2)
     bit 5,[hl]
     call z,LoadTextBoxTilePatterns
     call GBPalNormal
-    ; reset mon picture "just load" flag 
+    ; reset mon picture "just load" flag
     ld hl,wPokedexScreenJustLoadBit6
     res 6,[hl]
     ; water/flower tile animation
@@ -63732,7 +63607,7 @@ ShowPokedexDataInternal: ; 402e2 (10:42e2)
     ld hl,Coord
     ld a,"№"
     ld [hli],a
-    ld a,$f2
+    ld a,"."
     ld [hli],a
     ld de,$d11e
     ld bc,$8103
@@ -63791,7 +63666,7 @@ ShowPokedexDataInternal: ; 402e2 (10:42e2)
     inc hl
     ld a,[hli]
     ld [hld],a ; make space for the decimal point by moving the last digit forward one tile
-    ld [hl],$f2 ; decimal point tile
+    ld [hl],"." ; decimal point tile
     pop af
     ld [$ff8c],a ; restore original value of [$ff8c]
     pop af
@@ -66342,34 +66217,34 @@ FightIntroFrontMon: ; 42099 (10:6099)
     INCBIN "gfx/red/introfight.2bpp"
 
 ; XXX what do these do
-Func_42769: ; 42769 (10:6769)
-    FuncCoord 5,0
+Func_42769:
+    FuncCoord 05,00
     ld hl,Coord
     ld de,OTString67E5
     call PlaceString
     ld a,[$CD3D]
     ld [$D11E],a
     PREDEF IndexToPokedex
-    FuncCoord 9,0 ; $c3a9
+    FuncCoord 09,00
     ld hl,Coord
     ld de,$D11E
     ld bc,$8103
     call PrintNumber
-    FuncCoord 5,2
+    FuncCoord 05,02
     ld hl,Coord
     ld de,$CF4B
     call PlaceString
-    FuncCoord 8,4
+    FuncCoord 06,05
     ld hl,Coord
     ld de,$CD41
     call PlaceString
-    FuncCoord 8,6 ; $c420
+    FuncCoord 09,04
     ld hl,Coord
     ld de,$CD4C
     ld bc,$8205
     jp PrintNumber
 
-Func_427a7: ; 427a7 (10:67a7)
+Func_427a7:
     FuncCoord 5,10
     ld hl,Coord
     ld de,OTString67E5
@@ -66377,30 +66252,29 @@ Func_427a7: ; 427a7 (10:67a7)
     ld a,[$CD3E]
     ld [$D11E],a
     PREDEF IndexToPokedex
-    FuncCoord 9,10 ; $c471
+    FuncCoord 09,10
     ld hl,Coord
     ld de,$D11E
     ld bc,$8103
     call PrintNumber
-    FuncCoord 5,12
+    FuncCoord 05,12
     ld hl,Coord
     ld de,$CD6D
     call PlaceString
-    FuncCoord 8,14
+    FuncCoord 06,15
     ld hl,Coord
     ld de,$CD4E
     call PlaceString
-    FuncCoord 8,16 ; $c4e8
+    FuncCoord 09,14
     ld hl,Coord
     ld de,$CD59
     ld bc,$8205
     jp PrintNumber
 
-OTString67E5: ; 427e5 (10:67e5)
-    db "──",$74,$F2,$4E
+OTString67E5:
+    db "──№.",$4E
     db $4E
-    db "OT/",$4E
-    db $73,"№",$F2,"@"
+    db "OT",$D3,$4E,"@"
 
 CheckShinyDuringTradeInSend: ; ~DONE:Shiny
     push af
@@ -72401,7 +72275,7 @@ ErikAndSaraEmotionBubbleCommon:
     ld [$CD50],a ; WhichEmotionBubble (3 = LOVE_BUBBLE)
     PREDEF EmotionBubble ; display emotion over head
     ld c,20
-    jp DelayFrames    
+    jp DelayFrames
 
 SafariZoneRestHouse1Script:
     ld hl,$d126
@@ -82348,7 +82222,7 @@ HandleEvolutionDuringBattle:
     pop af
     ld [$cfd9],a
     call LoadFontTilePatterns
-    BANKSWITCH LoadHudAndHpBarAndStatusTilePatterns
+    call LoadHpBarAndStatusTilePatterns
     ld hl,.EmptyText
     call PrintText
     FuncCoord 01,05
@@ -85838,8 +85712,8 @@ AnimateEXPBarAgain:
     ld [wEXPBarPixelLength],a
     FuncCoord 17,11
     ld hl,Coord
-    ld a,$c0
-    ld c,$08
+    ld a,$70
+    ld c,8
 .loop
     ld [hld],a
     dec c
@@ -85856,12 +85730,12 @@ AnimateEXPBar:
     sub b
     jr z,.done
     ld b,a
-    ld c,$08
+    ld c,8
     FuncCoord 17,11
     ld hl,Coord
 .loop1
     ld a,[hl]
-    cp $c8
+    cp $78
     jr nz,.loop2
     dec hl
     dec c
@@ -85875,7 +85749,7 @@ AnimateEXPBar:
     jr z,.done
     jr .loop1
 .done
-    ld bc,$08
+    ld bc,8
     FuncCoord 10,11
     ld hl,Coord
     ld de,$c5ee
@@ -102661,7 +102535,7 @@ ENDM
 
     TRADE_MONS MAROWAK,RHYHORN,41,TRADE_DIALOGSET_CASUAL,.RhyhornM,.RhyhornF ; Lab2Text2
     TRADE_MONS LAPRAS,GYARADOS,46,TRADE_DIALOGSET_CASUAL,.GyaradosM,.GyaradosF ; Lab2Text3 ; Entry Point
-    TRADE_MONS ONIX,MAGNETON,43,TRADE_DIALOGSET_CASUAL,.Magneton,.Magneton ; Lab4Text2    
+    TRADE_MONS ONIX,MAGNETON,43,TRADE_DIALOGSET_CASUAL,.Magneton,.Magneton ; Lab4Text2
 
 .Voltorb
     db "BLITZ@@@@@@"
@@ -110077,79 +109951,153 @@ CinnabarGymScriptPointers:
     dw CinnabarGymScript3
     dw GymLeaderAfterRematch
 
+; ───────────────────────────────────────
+
 ; prints a pokemon's status condition
 ; INPUT:
 ; de = address of status condition
 ; hl = destination address
 ; bc = battle status 1 address (if 0 Not Battle HUD)
 PrintStatusAilment:
+    ld a,[wTempCountStatusCond]
+    push af
+    xor a
+    ld [wTempCountStatusCond],a
+    call .Main
+    pop af
+    ld [wTempCountStatusCond],a
+    ret
+
+.Main
     ld a,[de]
     bit FRZ_Bit,a
     call nz,.Frz
     jr nz,.FrzThenSkipSlpBrn
-    and %00000111 ; slp
+    and SLP
     call nz,.Slp
     ld a,[de]
-    bit 4,a
+    bit BRN_Bit,a
     call nz,.Brn
 .FrzThenSkipSlpBrn
-    bit 3,a
+    ld a,[de]
+    bit PSN_Bit,a
     call nz,.Psn
     ld a,[de]
-    bit 6,a
+    bit PAR_Bit,a
     call nz,.Par
     call .CheckBattleHud
     ret z  ; End If Not Battle Hud
-    ld a,[bc]
+;Battle
+    ld a,[bc] ; ReadStatus1
     bit CONFUSED,a
     call nz,.Confused
-    inc bc
-    ld a,[bc]
+    call .ReadStatus2
     bit SEEDED,a
     call nz,.Seeded
+    call .HandleWaiting
+    call .HandleShield
+    call .HandleFocus
     ret
+
+.HandleWaiting
+    ld a,[bc] ; ReadStatus1
+    and (1<<STORING_ENERGY)|(1<<THRASHING_ABOUT)|(1<<FLINCHED)|(1<<CHARGING_UP)|(1<<INVULNERABLE)
+    jr nz,.Waiting
+    call .ReadStatus2
+    and (1<<NEEDS_TO_RECHARGE)|(1<<USING_RAGE)
+    jr nz,.Waiting
+    ld a,c
+    cp (W_PLAYERBATTSTATUS1) % $100
+    ld a,[W_PLAYERBATTSTATUS1]
+    jr nz,.DoneIdentifyOtherStatus1
+    ld a,[W_ENEMYBATTSTATUS1]
+.DoneIdentifyOtherStatus1
+    bit USING_TRAPPING_MOVE,a
+    jr nz,.Waiting
+    ret
+
+.HandleShield
+    ld a,[bc] ; ReadStatus1
+    bit INVULNERABLE,a
+    jr nz,.Shield
+    call .ReadStatus2
+    and (1<<PROTECTED_BY_MIST)|(1<<HAS_SUBSTITUTE_UP)
+    jr nz,.Shield
+    call .ReadStatus3
+    and (1<<HAS_LIGHT_SCREEN_UP)|(1<<HAS_REFLECT_UP)
+    jr nz,.Shield
+    ret
+
+.HandleFocus
+    call .ReadStatus2
+    and (1<<USING_X_ACCURACY)|(1<<GETTING_PUMPED)
+    jr nz,.Focus
+    ret
+
 .Slp
     ld [hl],$CA
-    inc hl ; jr .NextVideoSlot
-    ret
+    jr .NextVideoSlot
 .Psn
     call .CheckBattleHud
     jr z,.NormalPoison
-    inc bc
-    inc bc
-    ld a,[bc]
-    dec bc
-    dec bc
+    call .ReadStatus3
     bit BADLY_POISONED,a
     jr nz,.BadlyPoisoned
 .NormalPoison
     ld [hl],$CB
-    inc hl ; jr .NextVideoSlot
-    ret
+    jr .NextVideoSlot
 .Brn
     ld [hl],$CC
-    inc hl ; jr .NextVideoSlot
-    ret
+    jr .NextVideoSlot
 .Frz
     ld [hl],$CD
-    inc hl ; jr .NextVideoSlot
-    ret
+    jr .NextVideoSlot
 .Par
     ld [hl],$CE
-    inc hl ; jr .NextVideoSlot
-    ret
+    jr .NextVideoSlot
 .Confused
     ld [hl],$DE
-    inc hl ; jr .NextVideoSlot
-    ret
+    jr .NextVideoSlot
 .Seeded
     ld [hl],$DC
-    inc hl ; jr .NextVideoSlot
-    ret
+    jr .NextVideoSlot
+.Waiting
+    ld [hl],$EB
+    jr .NextVideoSlot
+.Shield
+    ld [hl],$CF
+    jr .NextVideoSlot
+.Focus
+    ld [hl],$DF
+    jr .NextVideoSlot
 .BadlyPoisoned
     ld [hl],$DD
-    inc hl ; jr .NextVideoSlot
+    ; ft
+
+.NextVideoSlot
+    push af
+    push hl
+    ld hl,wTempCountStatusCond
+    inc [hl]
+    ld a,5
+    cp [hl]
+    pop hl
+    jr z,.PreviousRow
+    jr c,.Reverse
+    inc hl
+.End
+    pop af
     ret
+.PreviousRow
+    push bc
+    ld bc,-20
+    add hl,bc
+    pop bc
+    jr .End
+.Reverse
+    dec hl
+    jr .End
+
 .CheckBattleHud
     push bc
     push af
@@ -110159,15 +110107,22 @@ PrintStatusAilment:
     ld a,b
     pop bc
     ret
-;.NextVideoSlot
-;    call .CheckBattleHud
-;    inc hl
-;    ret z
-;    ;push bc
-;    ;ld bc,-02
-;    ;add hl,bc
-;    ;pop bc
-;    ret
+
+.ReadStatus2
+    inc bc
+    ld a,[bc]
+    dec bc
+    ret
+
+.ReadStatus3
+    inc bc
+    inc bc
+    ld a,[bc]
+    dec bc
+    dec bc
+    ret
+
+; ───────────────────────────────────────
 
 BrunoText1:
     db $08 ; asm
@@ -124409,6 +124364,11 @@ _TryDepositPokedexText:
     text_line , "deposit #DEX!"
     text_wait
 
+_FreeMoveText:
+    text_init , $5a
+    text_line , "is now free!"
+    text_wait
+
 SECTION "bank23",ROMX,BANK[$23]
 
 _UnnamedText_56437:
@@ -124899,7 +124859,7 @@ _VictoryRoad2BattleText1:
     text_done
 
 _VictoryRoad2EndBattleText1:
-    text_init , "Aiyah!"
+    text_init , "Yah!"
     text_wait
 
 _VictoryRoad2AfterBattleText1:
@@ -124930,8 +124890,8 @@ _VictoryRoad2BattleText3:
     text_done
 
 _VictoryRoad2EndBattleText3:
-    text_init , "I got"
-    text_line , "whipped!"
+    text_init , "I"
+    text_line , "got whipped!"
     text_wait
 
 _VictoryRoad2AfterBattleText3:
@@ -129318,6 +129278,11 @@ _PreHM06Text:
     text_cont , "you if you want!"
     text_wait
 
+_TrappingEffectText:
+    text_init , $59
+    text_line , "is trapped!"
+    text_wait
+
 SECTION "bank26",ROMX,BANK[$26]
 
 _UnnamedText_5c4a3:
@@ -133245,21 +133210,21 @@ _AnswerNoText:
     text_done
 
 _MoveDeleterIntroText:
-    text_init , "I'm MOVEDELETER."  
-    text_line , "Would you like to" 
-    text_cont , "delete one move"   
-    text_cont , "of your #MON?"     
+    text_init , "I'm MOVEDELETER."
+    text_line , "Would you like to"
+    text_cont , "delete one move"
+    text_cont , "of your #MON?"
     text_done
 
 _WhichPkmnForgotText:
-    text_init , "Which #MON" 
-    text_line , "must forgot a"  
-    text_cont , "move?"          
+    text_init , "Which #MON"
+    text_line , "must forgot a"
+    text_cont , "move?"
     text_wait
 
 _ForgetCompleteText:
     TX_RAM $cd6d
-    text_init , " forgot" 
+    text_init , " forgot"
     text_line
     text_paus
     TX_RAM $CF4B
@@ -133277,8 +133242,8 @@ _OnlyOneMoveText:
     text_wait
 
 _NoPartyText:
-    text_init , "Your party is" 
-    text_line , "Empty!"        
+    text_init , "Your party is"
+    text_line , "Empty!"
     text_done
 
 _CopycatsHouseF2Text2_Part2:
@@ -136503,7 +136468,7 @@ SetSkillMonID:
 
 ; ──────────────────────────────────────────────────────────────────────
 
-; Input 
+; Input
 ; b = XXX_SKILL_SORT
 LearnSkill:
     call Load16BitRegisters
@@ -137435,9 +137400,9 @@ ItemNames:
     db "FLOAT@"        ; $56 ; Ex WATER POWER
     db "STRENGTH@"     ; $57 ; Ex EARTH POWER
     db "LIGHT@"        ; $58 ; Ex FIRE POWER
-    db "TELEPORT@"     ; $59 ; 
-    db "DIG@"          ; $5A ; 
-    db "HEAL@"         ; $5B ; 
+    db "TELEPORT@"     ; $59 ;
+    db "DIG@"          ; $5A ;
+    db "HEAL@"         ; $5B ;
     db "?@"            ; $5C
     db "?@"            ; $5D
     db "?@"            ; $5E
@@ -137812,14 +137777,14 @@ HandlePoisonBurnLeechSeed_:
     ld [$cc5b],a
     ld a,$BA
     call .PlayMoveAnimation ; play poison animation
+    ld hl,wUnusedC000
+    set FLAG_AI_PSN_TOXIC_ALG,[hl] ; set the bit that indicates poison is being handled
     pop hl
-    ld a,[wUnusedC000]
-    set 6,a ; set the bit that indicates poison is being handled
-    ld [wUnusedC000],a
     call PoisonBurnLeechSeed_DecreaseOwnHP
-    ld a,[wUnusedC000]
-    res 6,a ; reset the bit that indicates poison is being handled
-    ld [wUnusedC000],a
+    push hl
+    ld hl,wUnusedC000
+    res FLAG_AI_PSN_TOXIC_ALG,[hl] ; reset the bit that indicates poison is being handled
+    pop hl
     call .WaitForTextScrollButtonPress
     pop bc
     call .IsFainted
@@ -137911,7 +137876,7 @@ PoisonBurnLeechSeed_DecreaseOwnHP:
     ld de,W_ENEMYTOXICCOUNTER ; $d071
 .playersTurn
     ld a,[wUnusedC000]
-    bit 6,a ; check if this is for leech seed
+    bit FLAG_AI_PSN_TOXIC_ALG,a ; check if this is for leech seed
     jr z,.noToxic
     bit BADLY_POISONED,[hl]
     jr z,.noToxic
@@ -138501,7 +138466,7 @@ WildDataPointers:
     dw VermilionMons ; VERMILION_CITY
     dw CeladonMons   ; CELADON_CITY
     dw NoMons        ; FUCHSIA_CITY
-    dw NoMons        ; CINNABAR_ISLAND
+    dw WaterMons     ; CINNABAR_ISLAND
     dw NoMons        ; INDIGO_PLATEAU
     dw NoMons        ; SAFFRON_CITY
     dw NoMons
@@ -142563,12 +142528,17 @@ WaitButtonPressed_:
     jr z,WaitButtonPressed_
     ret
 
+; ─────────────────
 ; copies HP bar and status display tile patterns into VRAM
+; ─────────────────
+
 LoadHpBarAndStatusTilePatterns_:
     ld de,HpBarAndStatusGraphics
+    ld bc,(BANK(HpBarAndStatusGraphics) << 8 | 30)
     ld hl,$9620
-    ld bc,(BANK(HpBarAndStatusGraphics) << 8 | $1e)
     jp GoodCopyVideoData
+
+; ─────────────────
 
 ; INPUT
 ; d = High Bit Return Pointer
@@ -143409,18 +143379,18 @@ CalcStatNoStatExp:
 DrawLineBox2:
     ld de,$0014 ; New line
 .PrintVerticalLine
-    ld [hl],$78 ; │
+    ld [hl],$6D ; │
     add hl,de
     dec b
     jr nz,.PrintVerticalLine ; 0x12ace $fa
-    ld [hl],$77 ; ┘
+    ld [hl],$6F ; ┘
     dec hl
 .PrintHorizLine
-    ld [hl],$76 ; ─
+    ld [hl],$70 ; ─
     dec hl
     dec c
     jr nz,.PrintHorizLine ; 0x12ad7 $fa
-    ld [hl],$6f ; ← (halfarrow ending)
+    ld [hl],$70 ; ← (halfarrow ending)
     ret
 
 ; ──────────────────────────────────────────────────────────────────────
@@ -143688,8 +143658,8 @@ StoreGymLeaderRematch:
 .Map
     db PEWTER_GYM    ; 1
     db CERULEAN_GYM  ; 2
-    db VERMILION_GYM ; 3 
-    db CELADON_GYM   ; 4 
+    db VERMILION_GYM ; 3
+    db CELADON_GYM   ; 4
     db FUCHSIA_GYM   ; 5
     db SAFFRON_GYM   ; 6
     db CINNABAR_GYM  ; 7
@@ -144062,7 +144032,7 @@ TryPushingBoulder:
     set 1,[hl]
     ret
 
-ResetBoulderPushFlags: 
+ResetBoulderPushFlags:
     ld hl,wFlagFollowBoulderBit7
     res 7,[hl]
     ld hl,wFlags_0xcd60
@@ -145055,8 +145025,8 @@ PrintEXPBar_StatusScreen:
     ld a,[H_QUOTIENT + 3] ; pixel length
     ld [wEXPBarPixelLength],a
     ld b,a
-    ld c,$08
-    ld d,$08
+    ld c,8
+    ld d,8
     FuncCoord 17,5
     ld hl,Coord
 .loop
@@ -145067,7 +145037,7 @@ PrintEXPBar_StatusScreen:
     jr .loop
 .skip
     ld b,a
-    ld a,$c0
+    ld a,$70
     add c
 .loop2
     ld [hld],a
@@ -145076,7 +145046,7 @@ PrintEXPBar_StatusScreen:
     ld a,b
     and a
     jr nz,.loop
-    ld a,$c0
+    ld a,$70
     jr .loop2
 
 CalcEXPBarPixelLength_StatusScreen:
@@ -145096,21 +145066,6 @@ FontGraphicsGrayWall2bpp:
     INCBIN "gfx/denim/font.2bpp"
 Wall2bpp:
     INCBIN "gfx/denim/wall.2bpp"
-
-LoadStatusScreenGenericTile:
-    call LoadHpBarAndStatusTilePatterns
-    ld de,BattleHudTiles1  ; $6080 ; source
-    ld hl,$96d0 ; dest
-    ld bc,(BANK(BattleHudTiles1) << 8) + $03 ; bank bytes/8
-    call CopyVideoDataDouble ; ·│ :L and halfarrow line end
-    ld de,BattleHudTiles2 ; $6098
-    ld hl,$9780
-    ld bc,(BANK(BattleHudTiles2) << 8) + $01
-    call CopyVideoDataDouble ; │
-    ld de,BattleHudTiles3 ; $60b0
-    ld hl,$9760
-    ld bc,(BANK(BattleHudTiles3) << 8) + $02
-    jp CopyVideoDataDouble ; ─┘
 
 LoadFontTilePatternsWithWall:
     ld de,FontGraphicsGrayWall2bpp
@@ -145863,7 +145818,7 @@ StatusScreen:
     push af
     xor a
     ld [$ff00+$d7],a
-    call LoadStatusScreenGenericTile ; Load Generic Tile
+    call LoadHpBarAndStatusTilePatterns ; Load Generic Tile
     ld a,[wRunningOnSGB]
     and a
     call nz,LoadFontTilePatternsWithWall ; Load Custom Tile
@@ -146597,18 +146552,18 @@ Unknown_12a9d:
 DrawLineBox:
     ld de,$0014 ; New line
 .PrintVerticalLine
-    ld [hl],$78 ; │
+    ld [hl],$6D ; │
     add hl,de
     dec b
     jr nz,.PrintVerticalLine ; 0x12ace $fa
-    ld [hl],$77 ; ┘
+    ld [hl],$6F ; ┘
     dec hl
 .PrintHorizLine
-    ld [hl],$76 ; ─
+    ld [hl],$70 ; ─
     dec hl
     dec c
     jr nz,.PrintHorizLine ; 0x12ad7 $fa
-    ld [hl],$6f ; ← (halfarrow ending)
+    ld [hl],$70 ; ← (halfarrow ending)
     ret
 
 unk_12a7e: ; I don't know what this does,iterates over pointers?
@@ -146703,7 +146658,7 @@ ItemInBattleFinalCheck:
     call GetMonHeader
     PREDEF LoadMonBackSprite
     call LoadFontTilePatterns
-    BANKSWITCH LoadHudAndHpBarAndStatusTilePatterns
+    call LoadHpBarAndStatusTilePatterns
     call LoadScreenTilesFromBuffer1DisableBGTransfer
     call RemovePlayerBattleStatsFrameDisableBGTransfer
     ld hl,.EmptyText
@@ -148305,8 +148260,8 @@ EnemyBideAccum_:
 _CheckCounterFail:
     ; Check Force MISS
     ld hl,wUnusedC000
-    bit 7,[hl] ;check for Counter miss bit
-    res 7,[hl] ; resets the bit (does not affect flags)
+    bit FLAG_AI_FRC_CNTR_MISS,[hl] ;check for Counter miss bit
+    res FLAG_AI_FRC_CNTR_MISS,[hl] ; resets the bit (does not affect flags)
     jr nz,.Fail ; return if bit is set causing Counter to miss.
     ; Check Target Ghost
     ld h,d
@@ -148720,7 +148675,7 @@ _LoadBattlePokedex:
     call .LoadMonFrontSprite
     call CleanLCD_OAM
     call GBPalWhiteOut
-    BANKSWITCH LoadHudAndHpBarAndStatusTilePatterns
+    call LoadHpBarAndStatusTilePatterns
     call LoadScreenTilesFromBuffer1
     call GoPAL_SET_CF1C
     call GBPalNormal
@@ -149088,8 +149043,8 @@ GetAttackerType:
     db AERODACTYL
     db SNORLAX
     db ARTICUNO
-    db ZAPDOS  
-    db MOLTRES 
+    db ZAPDOS
+    db MOLTRES
     db DRAGONITE
     db MEWTWO
     db MEW
