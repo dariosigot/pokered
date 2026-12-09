@@ -56846,7 +56846,7 @@ CheckPlayerStatusConditions:
     call PrintText
     jr .ExecutePlayerMoveDone
 .next
-    ld hl,$D06D
+    ld hl,W_PLAYERDISABLEDMOVE
     ld a,[hl]
     and a
     jr z,.next2 ; 58EE
@@ -56857,7 +56857,7 @@ CheckPlayerStatusConditions:
     ld [hl],a
     ld [$CCEE],a
     ld hl,DisabledNoMoreText
-    call PrintText
+    call DrawPlayerHUDAndPrintText
 .next2
     ld a,[W_PLAYERBATTSTATUS1]
     add a
@@ -56866,7 +56866,7 @@ CheckPlayerStatusConditions:
     dec [hl]
     jr nz,.next4 ; 5907
     ld hl,W_PLAYERBATTSTATUS1
-    res 7,[hl]
+    res CONFUSED,[hl]
     ld hl,ConfusedNoMoreText
     call DrawPlayerHUDAndPrintText
     jr .next3
@@ -59524,7 +59524,7 @@ CheckEnemyStatusConditions:
     call PrintText
     jr .ExecuteEnemyMoveDone
 .next
-    ld hl,W_ENEMYDISABLEDMOVE ; $d072
+    ld hl,W_ENEMYDISABLEDMOVE
     ld a,[hl]
     and a
     jr z,.next2
@@ -59535,7 +59535,7 @@ CheckEnemyStatusConditions:
     ld [hl],a
     ld [$ccef],a
     ld hl,DisabledNoMoreText ; $5a5b
-    call PrintText
+    call DrawEnemyHUDAndPrintText
 .next2
     ld a,[W_ENEMYBATTSTATUS1] ; $d067
     add a
@@ -59544,7 +59544,7 @@ CheckEnemyStatusConditions:
     dec [hl]
     jr nz,.next4
     ld hl,W_ENEMYBATTSTATUS1 ; $d067
-    res 7,[hl]
+    res CONFUSED,[hl]
     ld hl,ConfusedNoMoreText
     call DrawEnemyHUDAndPrintText
     jp .next3
@@ -62134,7 +62134,7 @@ DisableEffect:
     ld [hl],a
     call GetMoveName
     ld hl,.MoveWasDisabledText ; $7b09
-    jp PrintText
+    jp DrawHUDsAndPrintText
 .moveMissed
     call PlayCurrentMoveAnimation
     jp PrintMoveFailureText
@@ -110010,6 +110010,7 @@ PrintStatusAilment:
     call .HandleWaiting
     call .HandleShield
     call .HandleFocus
+    call .HandleDisable
     ret
 
 .HandleWaiting
@@ -110047,6 +110048,18 @@ PrintStatusAilment:
     jr nz,.Focus
     ret
 
+.HandleDisable
+    ld a,c
+    cp (W_PLAYERBATTSTATUS1) % $100
+    ld a,[W_ENEMYDISABLEDMOVE]
+    jr nz,.DoneIdentifyDisable
+    ld a,[W_PLAYERDISABLEDMOVE]
+.DoneIdentifyDisable
+    swap a
+    and %00001111
+    jr nz,.Disable
+    ret
+
 .Slp
     ld [hl],$CA
     jr .NextVideoSlot
@@ -110082,6 +110095,9 @@ PrintStatusAilment:
     jr .NextVideoSlot
 .Focus
     ld [hl],$DF
+    jr .NextVideoSlot
+.Disable
+    ld [hl],$C8
     jr .NextVideoSlot
 .BadlyPoisoned
     ld [hl],$DD
@@ -129257,8 +129273,7 @@ _NoEnergyText:
 
 _AlreadyDisabledText:
     text_init , $59,"'s"
-    text_line , "already"
-    text_cont , "disabled!"
+    text_line , "already disabled!"
     text_wait
 
 _OaksLabTextTM1:
