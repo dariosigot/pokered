@@ -34,10 +34,8 @@ AIMoveChoiceModification1:
     jr nz,.notBattleEndingMove
     ld a,[W_ISINBATTLE]
     dec a
-    jr z,.wildBattleEndingMove ; is this a wild battle?
-    jp .heavydiscourage    ;heavily discourage if so
-.wildBattleEndingMove
-    dec [hl]    ; slightly encourage
+    jr nz,.notBattleEndingMove ; is this a wild battle?
+    dec [hl]    ; slightly encourage wildBattleEndingMove
     jp .nextMove
 .notBattleEndingMove
 ;and dont try to use rage either
@@ -159,7 +157,7 @@ AIMoveChoiceModification1:
 .twoturncheck_confused
     ;handle confusion
     ld a,[W_ENEMYBATTSTATUS1]
-    bit 7,a ;check confusion bit
+    bit CONFUSED,a ;check confusion bit
     jr z,.twoturndone
     call GenRandom
     cp $C0
@@ -602,11 +600,11 @@ StatusAilmentMoveEffects:
     db $FF
 
 SubstituteImmuneEffects:    ;joenote - added this table to track for substitute immunities
-    db $01 ; unused sleep effect
-    db SLEEP_EFFECT
-    db POISON_EFFECT
-    db PARALYZE_EFFECT
-    db CONFUSION_EFFECT
+;    db $01 ; unused sleep effect
+;    db SLEEP_EFFECT
+;    db POISON_EFFECT
+;    db PARALYZE_EFFECT
+;    db CONFUSION_EFFECT
     db DRAIN_HP_EFFECT
     db LEECH_SEED_EFFECT
     db DREAM_EATER_EFFECT
@@ -724,6 +722,40 @@ AICheckIfHPBelowFractionFromA:
     ld a,e
     sub c
 .return    ;joenote - consolidating returns with the stack
+    pop de
+    pop bc
+    pop hl
+    ret
+
+; ─────────────────────────────────────────────────────────────────────────
+
+; return carry if player's current HP is below (1 / a + 1) of the maximum
+AICheckIfPlayerHPBelowFractionFromA:
+    push hl
+    push bc
+    push de
+    ld [H_DIVISOR],a
+    ld hl,W_PLAYERMONMAXHP
+    ld a,[hli]
+    ld [H_DIVIDEND],a
+    ld a,[hl]
+    ld [H_DIVIDEND + 1],a
+    ld b,2
+    call Divide
+    ld a,[H_QUOTIENT + 3]
+    ld c,a
+    ld a,[H_QUOTIENT + 2]
+    ld b,a
+    inc bc ; + 1
+    ld hl,W_PLAYERMONCURHP + 1
+    ld a,[hld]
+    ld e,a
+    ld a,[hl]
+    sub b
+    jr nz,.return
+    ld a,e
+    sub c
+.return
     pop de
     pop bc
     pop hl
@@ -852,6 +884,17 @@ AIMoveChoiceModification3:
     pop hl
     jp z,.heavydiscourage2
 .notpoisoneffect
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;slightly discourage SuperFang against opponent hp <= 1/2
+    ld a,[W_ENEMYMOVENUM]
+    cp SUPER_FANG
+    jr nz,.NotSuperFang
+    ld a,2
+    call AICheckIfPlayerHPBelowFractionFromA
+    jp nc,.nextMove
+    jp .heavydiscourage2
+.NotSuperFang
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;slightly discourage using most offensive moves against fly/dig opponent if faster than opponent

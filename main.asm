@@ -17236,6 +17236,11 @@ TextBoxTextAndCoordTable:
     dw .BattleMenuEscapeText
     db 2,14 ; db 10,14 ; text coordinates
 
+    db $ee ; text box ID
+    db 0,12,19,17 ; text box coordinates
+    dw .TrapMenuEscapeText
+    db 2,14 ; db 10,14 ; text coordinates
+
     db $1b ; text box ID
     db 0,12,19,17 ; text box coordinates
     dw .SafariZoneBattleMenuText
@@ -17275,6 +17280,10 @@ TextBoxTextAndCoordTable:
 
 .BattleMenuEscapeText
     db "ESCAPE      ",$E1,$E2,$4E
+    db "ITEM        RUN@"
+
+.TrapMenuEscapeText
+    db "TRAP        ",$E1,$E2,$4E
     db "ITEM        RUN@"
 
 .SafariZoneBattleMenuText
@@ -55481,9 +55490,13 @@ InitBattleMenu:
     jr z,.menuselected
     ld a,[W_ENEMYBATTSTATUS1]
     bit USING_TRAPPING_MOVE,a
-    ld a,$b ; regular menu id
-    jr z,.menuselected
     ld a,$dd ; escape menu id
+    jr nz,.menuselected
+    ld a,[W_PLAYERBATTSTATUS1]
+    bit USING_TRAPPING_MOVE,a
+    ld a,$ee ; trap menu id
+    jr nz,.menuselected
+    ld a,$b ; regular menu id
 .menuselected
     ld [$d125],a
     call DisplayTextBoxID
@@ -124366,7 +124379,7 @@ _TryDepositPokedexText:
 
 _FreeMoveText:
     text_init , $5a
-    text_line , "is now free!"
+    text_line , "escape from trap!"
     text_wait
 
 SECTION "bank23",ROMX,BANK[$23]
