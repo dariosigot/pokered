@@ -23355,11 +23355,10 @@ ThrewRockText:
     TX_FAR _ThrewRockText
     db "@"
 
-; Free
 
-SECTION "ItemUseBall",ROMX[$5687],BANK[$3]
+; ─────────────────────────────────────
 
-ItemUseBall: ; d687 (3:5687)
+ItemUseBall:
     ld a,[W_ISINBATTLE]
     and a
     jp z,ItemUseNotTime ; not in battle
@@ -23569,6 +23568,16 @@ ItemUseBall: ; d687 (3:5687)
 .BallSuccess2    ;$5805
     ld c,20
     call DelayFrames
+    ld a,[$d11e]
+    cp $10
+    jr z,.SkipRemoveTrap
+    cp $20
+    jr z,.SkipRemoveTrap
+    ld hl,W_PLAYERBATTSTATUS1
+    res USING_TRAPPING_MOVE,[hl]
+    ld hl,W_ENEMYBATTSTATUS1
+    res USING_TRAPPING_MOVE,[hl]
+.SkipRemoveTrap
     ld a,TOSS_ANIM
     ld [W_ANIMATIONID],a
     xor a
@@ -23586,20 +23595,20 @@ ItemUseBall: ; d687 (3:5687)
     ld [$cf92],a
     ld a,[$d11e]
     cp $10
-    ld hl,ItemUseBallText00
-    jp z,.printText0
+    ld hl,.ItemUseBallText00
+    jp z,.PrintNotCaught
     cp $20
-    ld hl,ItemUseBallText01
-    jp z,.printText0
+    ld hl,.ItemUseBallText01
+    jp z,.PrintNotCaught
     cp $61
-    ld hl,ItemUseBallText02
-    jp z,.printText0
+    ld hl,.ItemUseBallText02
+    jp z,.PrintNotCaught
     cp $62
-    ld hl,ItemUseBallText03
-    jp z,.printText0
+    ld hl,.ItemUseBallText03
+    jp z,.PrintNotCaught
     cp $63
-    ld hl,ItemUseBallText04
-    jp z,.printText0
+    ld hl,.ItemUseBallText04
+    jp z,.PrintNotCaught
     ld hl,$cfe6    ;current HP
     ld a,[hli]
     push af
@@ -23609,7 +23618,7 @@ ItemUseBall: ; d687 (3:5687)
     ld a,[hl]
     push af        ;...and status ailments
     push hl
-    call HandleBackupAfterBallCatch
+    call .HandleBackupAfterBallCatch
     ld a,[$cf91]
     push af
     ld a,[W_ENEMYMONID]
@@ -23633,32 +23642,16 @@ ItemUseBall: ; d687 (3:5687)
     call FlagExitBattle ; Denim,ld [$d11c],a
     ld a,[W_BATTLETYPE]
     dec a
-    jr z,.printText1
+    jr z,.OldManCaught
     PREDEF IndexToPokedex ; convert order: Internal->Dex
-;    ld a,[$d11e]
-;    ld c,a
-;    ld b,2
     ld hl,wPokedexOwned    ;Dex_own_flags (pokemon)
-;    PREDEF HandleBitArray    ;check Dex flag (own already or not)
-;    ld a,c
-;    push af
     ld a,[$d11e]
     ld c,a
     ld b,1
     PREDEF HandleBitArray ; set Dex_own_flag?
     BANKSWITCH DrawEnemyHUDAndHPBar
-    call StopAlarmAndLoadCaughtText ; ld hl,ItemUseBallText05
-    call PrintText
-;    pop af
-;    and a
-;    jr nz,.checkParty
-;    ld hl,ItemUseBallText06
-;    call PrintText
-;    call CleanLCD_OAM
-;    ld a,[$cfe5]    ;caught mon_ID
-;    ld [$d11e],a
-;    PREDEF ShowPokedexData
-;.checkParty    ;$58f4
+    call .StopAlarmAndLoadCaughtText
+    call .DPHUDAndPrintText
     ld a,[W_NUMINPARTY]
     cp 6        ;is party full?
     jr z,.sendToBox
@@ -23672,18 +23665,18 @@ ItemUseBall: ; d687 (3:5687)
 .sendToBox    ;$5907
     call CleanLCD_OAM
     call SendNewMonToBox
-    ld hl,ItemUseBallText07
+    ld hl,.ItemUseBallText07
     ld a,[$d7f1]
     bit 0,a        ;already met Bill?
     jr nz,.sendToBox2
-    ld hl,ItemUseBallText08
+    ld hl,.ItemUseBallText08
 .sendToBox2    ;$591a
     call PrintText
     jr .End
-.printText1    ;$591f
-    call StopAlarmAndLoadCaughtText ; ld hl,ItemUseBallText05
-.printText0    ;$5922
-    call PrintText
+.OldManCaught
+    ld hl,.ItemUseBallText05
+.PrintNotCaught    ;$5922
+    call .DPHUDAndPrintText
     call CleanLCD_OAM
 .End    ;$5928
     ld a,[W_BATTLETYPE]
@@ -23693,6 +23686,75 @@ ItemUseBall: ; d687 (3:5687)
     inc a
     ld [$cf96],a
     jp RemoveItemFromInventory    ;remove ITEM (XXX)
+
+.DPHUDAndPrintText
+    ld a,[$cf91]
+    push af
+    call DrawPlayerHUDAndPrintText
+    pop af
+    ld [$cf91],a
+    ret
+
+.StopAlarmAndLoadCaughtText
+    ld a,$ff     ; stop low health alarm
+    ld [$d083],a ; ...
+    ld hl,.ItemUseBallText05
+    ret
+
+.HandleBackupAfterBallCatch
+    ld hl,W_ENEMYBATTSTATUS3
+    bit 3,[hl]
+    jr nz,.justTransformed
+    set 3,[hl]
+    call BackupMoves
+    call BackupPP
+    ld hl,$cceb
+    ld a,[W_ENEMYMONATKDEFIV]
+    ld [hli],a
+    ld a,[W_ENEMYMONSPDSPCIV]
+    ld [hl],a
+.justTransformed
+    ld a,[W_ENEMYMONENERGY]   ; Backup Current Energy
+    ld [wBackupEnemyEnergy],a ; ...
+    ret
+
+.ItemUseBallText00
+;"It dodged the thrown ball!"
+;"This pokemon can't be caught"
+    TX_FAR _ItemUseBallText00
+    db "@"
+.ItemUseBallText01
+;"You missed the pokemon!"
+    TX_FAR _ItemUseBallText01
+    db "@"
+.ItemUseBallText02
+;"Darn! The pokemon broke free!"
+    TX_FAR _ItemUseBallText02
+    db "@"
+.ItemUseBallText03
+;"Aww! It appeared to be caught!"
+    TX_FAR _ItemUseBallText03
+    db "@"
+.ItemUseBallText04
+;"Shoot! It was so close too!"
+    TX_FAR _ItemUseBallText04
+    db "@"
+.ItemUseBallText05
+;"All right! {MonName} was caught!"
+;play sound
+    TX_FAR _ItemUseBallText05
+    db $12,$06
+    db "@"
+.ItemUseBallText07
+;"X was transferred to Bill's PC"
+    TX_FAR _ItemUseBallText07
+    db "@"
+.ItemUseBallText08
+;"X was transferred to someone's PC"
+    TX_FAR _ItemUseBallText08
+    db "@"
+
+; ─────────────────────────────────────
 
 ;joenote - undo brn/par stat changes for Full Restore after restoring HP in battle
 UndoBurnParStats_FullRestore:
@@ -23711,77 +23773,17 @@ UndoBurnParStats_FullRestore:
     pop hl
     ret
 
-HandleBackupAfterBallCatch:
-    ld hl,W_ENEMYBATTSTATUS3
-    bit 3,[hl]
-    jr nz,.justTransformed
-    set 3,[hl]
-    call BackupMoves
-    call BackupPP
-    ld hl,$cceb
-    ld a,[W_ENEMYMONATKDEFIV]
-    ld [hli],a
-    ld a,[W_ENEMYMONSPDSPCIV]
-    ld [hl],a
-.justTransformed
-    ld a,[W_ENEMYMONENERGY]   ; Backup Current Energy
-    ld [wBackupEnemyEnergy],a ; ...
-    ret
+; ─────────────────────────────────────
 
-; Free
-
-SECTION "ItemUseBallText00",ROMX[$5937],BANK[$3]
-
-ItemUseBallText00: ; d937 (3:5937)
-;"It dodged the thrown ball!"
-;"This pokemon can't be caught"
-    TX_FAR _ItemUseBallText00
-    db "@"
-ItemUseBallText01: ; d93c (3:593c)
-;"You missed the pokemon!"
-    TX_FAR _ItemUseBallText01
-    db "@"
-ItemUseBallText02: ; d941 (3:5941)
-;"Darn! The pokemon broke free!"
-    TX_FAR _ItemUseBallText02
-    db "@"
-ItemUseBallText03: ; d946 (3:5946)
-;"Aww! It appeared to be caught!"
-    TX_FAR _ItemUseBallText03
-    db "@"
-ItemUseBallText04: ; d94b (3:594b)
-;"Shoot! It was so close too!"
-    TX_FAR _ItemUseBallText04
-    db "@"
-ItemUseBallText05: ; d950 (3:5950)
-;"All right! {MonName} was caught!"
-;play sound
-    TX_FAR _ItemUseBallText05
-    db $12,$06
-    db "@"
-ItemUseBallText07: ; d957 (3:5957)
-;"X was transferred to Bill's PC"
-    TX_FAR _ItemUseBallText07
-    db "@"
-ItemUseBallText08: ; d95c (3:595c)
-;"X was transferred to someone's PC"
-    TX_FAR _ItemUseBallText08
-    db "@"
-
-ItemUseBallText06: ; d961 (3:5961)
-;"New DEX data will be added..."
-;play sound
-    TX_FAR _ItemUseBallText06
-    db $13,$06
-    db "@"
-
-ItemUseTownMap: ; d968 (3:5968)
+ItemUseTownMap:
     ld a,[W_ISINBATTLE]
     and a
     jp nz,ItemUseNotTime
     BANKSWITCH_JUMP DisplayTownMap ; display Town Map
 
-ItemUseBicycle: ; d977 (3:5977)
+; ─────────────────────────────────────
+
+ItemUseBicycle:
     ld a,[W_ISINBATTLE]
     and a
     jp nz,ItemUseNotTime
@@ -23811,8 +23813,10 @@ ItemUseBicycle: ; d977 (3:5977)
 .printText
     jp PrintText
 
+; ─────────────────────────────────────
+
 ; used for Surf out-of-battle effect
-ItemUseSurfboard: ; d9b4 (3:59b4)
+ItemUseSurfboard:
     ld a,[W_ISINBATTLE]
     and a
     jp nz,ItemUseNotTime
@@ -28764,12 +28768,6 @@ RockDamageOrBaitHealth:
     jp SaveScreenTilesToBuffer1
 .emptyText
     db "@"
-
-StopAlarmAndLoadCaughtText:
-    ld a,$ff     ; stop low health alarm
-    ld [$d083],a ; ...
-    ld hl,ItemUseBallText05
-    ret
 
 RunOnlyIfNotSelectInOverworld:
     ld a,[wSelectInOverworldOnBit6]
