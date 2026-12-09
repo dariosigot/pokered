@@ -251,8 +251,12 @@ wPlayerMonAccuracyMod: ; cd1e
     ds 1
 wPlayerMonEvasionMod: ; cd1f
     ds 1
+wPlayerMonXXX1Mod: ; cd20
+    ds 1
+wPlayerMonXXX2Mod: ; cd21
+    ds 1
 
-    ds 13
+    ds 11
 
 wEngagedTrainerClass: ; cd2d
     ds 1
@@ -275,6 +279,10 @@ wEnemyMonSpecialMod: ; cd31
 wEnemyMonAccuracyMod: ; cd32
     ds 1
 wEnemyMonEvasionMod: ; cd33
+    ds 1
+wEnemyMonXXX1Mod: ; cd34
+    ds 1
+wEnemyMonXXX2Mod: ; cd35
     ds 1
 
 ENDU

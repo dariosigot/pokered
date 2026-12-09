@@ -30944,10 +30944,11 @@ HazeEffect_:
     jr nz,.enemy
 ;player
     ld a,7
-    ld hl,wPlayerMonAttackMod
+    ld hl,wPlayerMonStatMods
     call .ResetStatMods
     ld hl,$cd12 ; PlayerMonUnmodifiedAttack
     ld de,W_PLAYERMONATK
+    ld bc,wPlayerMonStatMods
     call .ResetStats
     xor a
     ld [W_PLAYERMONSTATUS],a
@@ -30956,14 +30957,15 @@ HazeEffect_:
     ld [$ccee],a ; PlayerDisabledMoveNumber
     ld hl,W_PLAYERBATTSTATUS1
     call .CureVolatileStatuses
-    BANKSWITCH ApplyBadgeStatBoostsFull
+    call .ApplyBadgeStatBoosts
     jr .end
 .enemy
     ld a,7
-    ld hl,wEnemyMonAttackMod
+    ld hl,wEnemyMonStatMods
     call .ResetStatMods
     ld hl,$cd26 ; EnemyMonUnmodifiedAttack
     ld de,W_ENEMYMONATTACK
+    ld bc,wEnemyMonStatMods
     call .ResetStats
     xor a
     ld [W_ENEMYMONSTATUS],a
@@ -30978,45 +30980,79 @@ HazeEffect_:
     jp DrawHUDsAndPrintText
 
 .CureVolatileStatuses
-    res 7,[hl] ; confused
+    res CONFUSED,[hl] ; confused
     inc hl ; BATTSTATUS2
-    ld a,[hl]
-    ; clear USING_X_ACCURACY, PROTECTED_BY_MIST, GETTING_PUMPED, and SEEDED statuses
-    and %01111000
-    ld [hli],a ; BATTSTATUS3
-    ld a,[hl]
-    ; clear Bad Poison, Reflect and Light Screen statuses
-    and %11111000
-    ld [hl],a
+    res SEEDED,[hl]
+    inc hl ; BATTSTATUS3
+    res BADLY_POISONED,[hl]
     ret
 
 .ResetStatMods
     ld b,8
 .loop1
-    ld [hli],a
+    cp [hl]
+    jr c,.skip1
+    ld [hl],a
+.skip1
+    inc hl
     dec b
     jr nz,.loop1
     ret
 
 .ResetStats
-    ld b,8
+    ld a,[$d11e]
+    push af
+    ld a,4
+    ld [$d11e],a
 .loop2
+    ld a,[bc]
+    cp 7
+    jr nz,.skip2
     ld a,[hli]
     ld [de],a
     inc de
-    dec b
+    ld a,[hld]
+    ld [de],a
+    dec de
+.skip2
+    inc hl
+    inc hl
+    inc de
+    inc de
+    inc bc
+    ld a,[$d11e]
+    dec a
+    ld [$d11e],a
     jr nz,.loop2
+    pop af
+    ld [$d11e],a
+    ret
+
+.ApplyBadgeStatBoosts
+    ld bc,4<<8|1
+    ld hl,wPlayerMonStatMods
+.loop3
+    ld a,[hli]
+    cp 7
+    jr nz,.skip3
+    ld a,c
+    ld [wBackupStatRaisedLoweredType],a
+    push hl
+    push bc
+    BANKSWITCH ApplyBadgeStatBoosts
+    pop bc
+    pop hl
+.skip3
+    inc c
+    dec b
+    jr nz,.loop3
     ret
 
 .StatusChangesEliminatedText
     TX_FAR _StatusChangesEliminatedText
     db "@"
 
-; Free
-
-SECTION "Func_13a58",ROMX[$7a58],BANK[$4]
-
-Func_13a58: ; 13a58 (4:7a58)
+Func_13a58:
     ld hl,W_GRASSRATE ; $d887
     ld a,[W_ISLINKBATTLE] ; $d12b
     and a
@@ -128235,7 +128271,7 @@ _ConvertedTypeToText:
     text_wait
 
 _StatusChangesEliminatedText:
-    text_init , "All STATUS changes"
+    text_init , "All Debuf STATUS"
     text_line , "are eliminated!"
     text_wait
 
