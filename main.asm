@@ -17238,7 +17238,12 @@ TextBoxTextAndCoordTable:
 
     db $ee ; text box ID
     db 0,12,19,17 ; text box coordinates
-    dw .TrapMenuEscapeText
+    dw .BattleMenuTrapText
+    db 2,14 ; db 10,14 ; text coordinates
+
+    db $ef ; text box ID
+    db 0,12,19,17 ; text box coordinates
+    dw .BattleMenuStruggleText
     db 2,14 ; db 10,14 ; text coordinates
 
     db $1b ; text box ID
@@ -17282,8 +17287,12 @@ TextBoxTextAndCoordTable:
     db "ESCAPE      ",$E1,$E2,$4E
     db "ITEM        RUN@"
 
-.TrapMenuEscapeText
+.BattleMenuTrapText
     db "TRAP        ",$E1,$E2,$4E
+    db "ITEM        RUN@"
+
+.BattleMenuStruggleText
+    db "STRUGGLE    ",$E1,$E2,$4E
     db "ITEM        RUN@"
 
 .SafariZoneBattleMenuText
@@ -55496,7 +55505,10 @@ InitBattleMenu:
     bit USING_TRAPPING_MOVE,a
     ld a,$ee ; trap menu id
     jr nz,.menuselected
-    ld a,$b ; regular menu id
+    call CheckAnyMoveToSelect
+    ld a,$ef ; struggle menu id
+    jr z,.menuselected
+    ld a,$0b ; regular menu id
 .menuselected
     ld [$d125],a
     call DisplayTextBoxID
@@ -56154,12 +56166,25 @@ LoadScreenTilesFromBuffer1AndGoPalSet: ; After MIMIC
 AnyMoveToSelect:
     ld a,STRUGGLE
     ld [wPlayerSelectedMove],a
+    call CheckAnyMoveToSelect
+    ret nz
+    ld hl,.UnnamedText_3d430
+    call PrintText
+    ld c,$3c
+    call DelayFrames
+    xor a ; szf
+    ret
+.UnnamedText_3d430
+    TX_FAR _UnnamedText_3d430
+    db "@"
+
+CheckAnyMoveToSelect:
 ; PP ► ENERGY - DONE
     ld b,0
 .Loop
     ld a,b
     cp 4
-    jr z,.LoopEnd
+    ret z
     ld [wCurrentMenuItem],a
     push bc
     ld de,W_PLAYERMONMOVES
@@ -56168,7 +56193,7 @@ AnyMoveToSelect:
     jr c,.Next
     ld a,[W_PLAYERDISABLEDMOVE] ; $d06d
     swap a
-    and $f
+    and %00001111
     dec a
     cp b
     jr z,.Next
@@ -56176,16 +56201,6 @@ AnyMoveToSelect:
 .Next
     inc b
     jr .Loop
-.LoopEnd
-    ld hl,.UnnamedText_3d430
-    call PrintText
-    ld c,$3c
-    call DelayFrames
-    xor a
-    ret
-.UnnamedText_3d430
-    TX_FAR _UnnamedText_3d430
-    db "@"
 
 TypeText:
     db "TYPE@"
