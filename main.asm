@@ -30941,57 +30941,40 @@ UnnamedText_1399e: ; 1399e (4:799e)
     db "@"
 
 HazeEffect_:
-    ld a,$7
-; store 7 on every stat mod
+    ld a,[H_WHOSETURN]
+    and a
+    jr nz,.enemy
+;player
+    ld a,7
     ld hl,wPlayerMonAttackMod
     call .ResetStatMods
-    ld hl,wEnemyMonAttackMod
-    call .ResetStatMods
-; copy unmodified stats to battle stats
     ld hl,$cd12 ; PlayerMonUnmodifiedAttack
     ld de,W_PLAYERMONATK
     call .ResetStats
+    xor a
+    ld [W_PLAYERMONSTATUS],a
+    ld [W_PLAYERTOXICCOUNTER],a
+    ld [W_PLAYERDISABLEDMOVE],a
+    ld [$ccee],a ; PlayerDisabledMoveNumber
+    ld hl,W_PLAYERBATTSTATUS1
+    call .CureVolatileStatuses
+    BANKSWITCH ApplyBadgeStatBoostsFull
+    jr .end
+.enemy
+    ld a,7
+    ld hl,wEnemyMonAttackMod
+    call .ResetStatMods
     ld hl,$cd26 ; EnemyMonUnmodifiedAttack
     ld de,W_ENEMYMONATTACK
     call .ResetStats
-; cure non-volatile status, but only for the target
-; joenote - do the non-volatile statuses even for the user as was originally intended
-    ld hl,W_ENEMYMONSTATUS
-;    ld de,wEnemySelectedMove
-;    ld a,[H_WHOSETURN]
-;    and a
-;    jr z,.cureStatuses
     xor a
-    ld [hl],a ; joenote - added
-    ld [W_ENEMYTOXICCOUNTER],a ;joenote - clear toxic counter
-    ld hl,W_PLAYERMONSTATUS
-;    dec de ; wPlayerSelectedMove
-
-;.cureStatuses
-    ;joenote - making sure to clear statuses and toxic counter
-    ld [W_PLAYERTOXICCOUNTER],a ;clear toxic counter
-    ld [hl],a ;clear status
-;    ld a,[hl]
-;    ld [hl],$0
-;    and %00100111 ; (1 << FRZ) | SLP_MASK
-;    jr z,.cureVolatileStatuses
-; prevent the Pokemon from executing a move if it was asleep or frozen
-;joenote - causes a glitch with multi-turn moves like bide and hyper beam. don't do this.
-;    ld a,$ff
-;    ld [de],a
-
-;.cureVolatileStatuses
-;    xor a
-    ld [W_PLAYERDISABLEDMOVE],a
+    ld [W_ENEMYMONSTATUS],a
+    ld [W_ENEMYTOXICCOUNTER],a
     ld [W_ENEMYDISABLEDMOVE],a
-    ld hl,$ccee ; PlayerDisabledMoveNumber
-    ld [hli],a
-    ld [hl],a
-    ld hl,W_PLAYERBATTSTATUS1
-    call .CureVolatileStatuses
+    ld [$ccef],a ; EnemyDisabledMoveNumber
     ld hl,W_ENEMYBATTSTATUS1
     call .CureVolatileStatuses
-    BANKSWITCH ApplyBadgeStatBoostsFull
+.end
     BANKSWITCH PlayCurrentMoveAnimation
     ld hl,.StatusChangesEliminatedText
     jp DrawHUDsAndPrintText
@@ -31010,7 +30993,7 @@ HazeEffect_:
     ret
 
 .ResetStatMods
-    ld b,$8
+    ld b,8
 .loop1
     ld [hli],a
     dec b
@@ -31018,7 +31001,7 @@ HazeEffect_:
     ret
 
 .ResetStats
-    ld b,$8
+    ld b,8
 .loop2
     ld a,[hli]
     ld [de],a
