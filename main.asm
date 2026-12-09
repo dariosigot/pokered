@@ -30938,12 +30938,14 @@ UnnamedText_1399e: ; 1399e (4:799e)
     TX_FAR _UnnamedText_1399e
     db "@"
 
+; ─────────────────────────────────────────
+
 HazeEffect_:
+    BANKSWITCH PlayCurrentMoveAnimation
     ld a,[H_WHOSETURN]
     and a
     jr nz,.enemy
 ;player
-    ld a,7
     ld hl,wPlayerMonStatMods
     call .ResetStatMods
     ld hl,$cd12 ; PlayerMonUnmodifiedAttack
@@ -30960,7 +30962,6 @@ HazeEffect_:
     call .ApplyBadgeStatBoosts
     jr .end
 .enemy
-    ld a,7
     ld hl,wEnemyMonStatMods
     call .ResetStatMods
     ld hl,$cd26 ; EnemyMonUnmodifiedAttack
@@ -30975,8 +30976,7 @@ HazeEffect_:
     ld hl,W_ENEMYBATTSTATUS1
     call .CureVolatileStatuses
 .end
-    BANKSWITCH PlayCurrentMoveAnimation
-    ld hl,.StatusChangesEliminatedText
+    ld hl,.HazeAndResetDebuffText
     jp DrawHUDsAndPrintText
 
 .CureVolatileStatuses
@@ -30988,6 +30988,7 @@ HazeEffect_:
     ret
 
 .ResetStatMods
+    ld a,7
     ld b,8
 .loop1
     cp [hl]
@@ -31048,9 +31049,11 @@ HazeEffect_:
     jr nz,.loop3
     ret
 
-.StatusChangesEliminatedText
-    TX_FAR _StatusChangesEliminatedText
+.HazeAndResetDebuffText
+    TX_FAR _HazeAndResetDebuffText
     db "@"
+
+; ─────────────────────────────────────────
 
 Func_13a58:
     ld hl,W_GRASSRATE ; $d887
@@ -47893,33 +47896,7 @@ ClefablePicFront: ; 3288c (c:688c)
 ClefablePicBack: ; 329b8 (c:69b8)
     INCBIN "pic/monback/clefableb.pic"
 
-SECTION "MistEffect_",ROMX[$7f2b],BANK[$C]
-
-MistEffect_: ; 33f2b (c:7f2b)
-    BANKSWITCH PlayCurrentMoveAnimation
-    ld hl,W_PLAYERBATTSTATUS2
-    ld a,[H_WHOSETURN]
-    and a
-    jr z,.done
-    ld hl,W_ENEMYBATTSTATUS2
-.done
-    bit 1,[hl] ; PROTECTED_BY_MIST ; is mon protected by mist?
-    set 1,[hl] ; mon is now protected by mist
-    ld hl,.MistAlreadyInUseText
-    jr nz,.Print
-    ld hl,.ShroudedInMistText
-.Print
-    jp PrintText
-.ShroudedInMistText
-    TX_FAR _ShroudedInMistText
-    db "@"
-.MistAlreadyInUseText
-    TX_FAR _MistAlreadyInUseText
-    db "@"
-
-SECTION "OneHitKOEffect_",ROMX[$7f57],BANK[$c]
-
-OneHitKOEffect_: ; 33f57 (c:7f57)
+OneHitKOEffect_:
     ld hl,W_DAMAGE ; $d0d7
     xor a
     ld [hli],a
@@ -47955,6 +47932,117 @@ OneHitKOEffect_: ; 33f57 (c:7f57)
     ld a,$1
     ld [W_MOVEMISSED],a ; $d05f
     ret
+
+; ─────────────────────────────────────────
+
+MistEffect_:
+    BANKSWITCH PlayCurrentMoveAnimation
+    ld a,[H_WHOSETURN]
+    and a
+    jr nz,.enemy
+;player
+    ld hl,wEnemyMonStatMods
+    call .ResetStatMods
+    ld hl,$cd26 ; EnemyMonUnmodifiedAttack
+    ld de,W_ENEMYMONATTACK
+    ld bc,wEnemyMonStatMods
+    call .ResetStats
+    ld hl,W_ENEMYBATTSTATUS2
+    call .UndoVolatileStatuses
+    ld hl,W_PLAYERBATTSTATUS2
+    jr .end
+.enemy
+    ld hl,wPlayerMonStatMods
+    call .ResetStatMods
+    ld hl,$cd12 ; PlayerMonUnmodifiedAttack
+    ld de,W_PLAYERMONATK
+    ld bc,wPlayerMonStatMods
+    call .ResetStats
+    ld hl,W_PLAYERBATTSTATUS2
+    call .UndoVolatileStatuses
+    call .ApplyBadgeStatBoosts
+    ld hl,W_ENEMYBATTSTATUS2
+.end
+    set PROTECTED_BY_MIST,[hl]
+    ld hl,.MistAndResetBuffText
+    jp DrawHUDsAndPrintText
+
+.UndoVolatileStatuses
+    ld a,[hl]
+    and $FF-(1<<USING_X_ACCURACY)|(1<<PROTECTED_BY_MIST)|(1<<GETTING_PUMPED)
+    ld [hli],a ; BATTSTATUS3
+    ld a,[hl]
+    and $FF-(1<<HAS_LIGHT_SCREEN_UP)|(1<<HAS_REFLECT_UP)
+    ld [hl],a
+    ret
+
+.ResetStatMods
+    ld a,7
+    ld b,8
+.loop1
+    cp [hl]
+    jr nc,.skip1
+    ld [hl],a
+.skip1
+    inc hl
+    dec b
+    jr nz,.loop1
+    ret
+
+.ResetStats
+    ld a,[$d11e]
+    push af
+    ld a,4
+    ld [$d11e],a
+.loop2
+    ld a,[bc]
+    cp 7
+    jr nz,.skip2
+    ld a,[hli]
+    ld [de],a
+    inc de
+    ld a,[hld]
+    ld [de],a
+    dec de
+.skip2
+    inc hl
+    inc hl
+    inc de
+    inc de
+    inc bc
+    ld a,[$d11e]
+    dec a
+    ld [$d11e],a
+    jr nz,.loop2
+    pop af
+    ld [$d11e],a
+    ret
+
+.ApplyBadgeStatBoosts
+    ld bc,4<<8|1
+    ld hl,wPlayerMonStatMods
+.loop3
+    ld a,[hli]
+    cp 7
+    jr nz,.skip3
+    ld a,c
+    ld [wBackupStatRaisedLoweredType],a
+    push hl
+    push bc
+    BANKSWITCH ApplyBadgeStatBoosts
+    pop bc
+    pop hl
+.skip3
+    inc c
+    dec b
+    jr nz,.loop3
+    ret
+
+.MistAndResetBuffText
+    TX_FAR _MistAndResetBuffText
+    db "@"
+
+; ─────────────────────────────────────────
 
 SECTION "bankD",ROMX,BANK[$D]
 BulbasaurPicFront: ; 34000 (d:4000)
@@ -58985,20 +59073,13 @@ MoveHitTest:
     ld a,[W_PLAYERMOVEEFFECT]
     cp ATTACK_DOWN1_EFFECT
     jr c,.skipEnemyMistCheck
-    cp HAZE_EFFECT+1
+    cp EVASION_DOWN1_EFFECT+1
     jr c,.enemyMistCheck
     cp ATTACK_DOWN2_EFFECT
     jr c,.skipEnemyMistCheck
-    cp REFLECT_EFFECT+1
+    cp EVASION_DOWN2_EFFECT+1
     jr nc,.skipEnemyMistCheck
 .enemyMistCheck
-; if move effect is from $12 to $19 inclusive or $3a to $41 inclusive
-; i.e. the following moves
-; GROWL,TAIL WHIP,LEER,STRING SHOT,SAND-ATTACK,SMOKESCREEN,KINESIS,
-; FLASH,CONVERSION,HAZE*,SCREECH,LIGHT SCREEN*,REFLECT*
-; the moves that are marked with an asterisk are not affected since this
-; function is not called when those moves are used
-; XXX are there are any others like those three?
     ld a,[W_ENEMYBATTSTATUS2]
     bit PROTECTED_BY_MIST,a
     jr nz,.moveMissed
@@ -59011,7 +59092,6 @@ MoveHitTest:
     ld a,[W_PLAYERMOVEEFFECT]
     call .CheckDontMissEffect
     ret c
-
     jr .calcHitChance         ; else do normal accuracy checks
 
 .moveMissed2
@@ -59021,11 +59101,11 @@ MoveHitTest:
     ld a,[W_ENEMYMOVEEFFECT]
     cp ATTACK_DOWN1_EFFECT
     jr c,.skipPlayerMistCheck
-    cp HAZE_EFFECT+1
+    cp EVASION_DOWN1_EFFECT+1
     jr c,.playerMistCheck
     cp ATTACK_DOWN2_EFFECT
     jr c,.skipPlayerMistCheck
-    cp REFLECT_EFFECT+1
+    cp EVASION_DOWN2_EFFECT+1
     jr c,.playerMistCheck
     jr .skipPlayerMistCheck
 .playerMistCheck
@@ -61348,15 +61428,15 @@ PrintNothingHappenedText:
 ; ──────────────────────────────────────────────────────────────────────
 
 StatModifierDownEffect:
-    ld hl,wEnemyMonStatMods ; $cd2e
-    ld de,W_PLAYERMOVEEFFECT ; $cfd3
-    ld bc,W_ENEMYBATTSTATUS1 ; $d067
-    ld a,[H_WHOSETURN] ; $FF00+$f3
+    ld hl,wEnemyMonStatMods
+    ld de,W_PLAYERMOVEEFFECT
+    ld bc,W_ENEMYBATTSTATUS2
+    ld a,[H_WHOSETURN]
     and a
     jr z,.done
-    ld hl,wPlayerMonStatMods ; $cd1a
-    ld de,W_ENEMYMOVEEFFECT ; $cfcd
-    ld bc,W_PLAYERBATTSTATUS1 ; $d062
+    ld hl,wPlayerMonStatMods
+    ld de,W_ENEMYMOVEEFFECT
+    ld bc,W_PLAYERBATTSTATUS2
 .done
     ld a,[de]
     cp ATTACK_DOWN_SIDE1_EFFECT
@@ -61369,6 +61449,9 @@ StatModifierDownEffect:
     ld a,[de]
     cp ATTACK_DOWN_SIDE1_EFFECT
     jr c,.nonSideEffect
+    ld a,[bc]
+    bit PROTECTED_BY_MIST,a
+    ret nz ; don't apply side effect
     call CheckCustomSideEffect ; GenRandomInBattle
     call CompareCustomValue ; cp $55 ; 33%
     ret nc ; don't apply side effect
@@ -128270,9 +128353,16 @@ _ConvertedTypeToText:
     text_line , $59,"'s!"
     text_wait
 
-_StatusChangesEliminatedText:
-    text_init , "All Debuf STATUS"
-    text_line , "are eliminated!"
+_HazeAndResetDebuffText:
+    text_init , $5a,"'s"
+    text_line , "DEBUFF Reset!"
+    text_wait
+
+_MistAndResetBuffText:
+    text_init , $5a,"'s"
+    text_line , "shrouded in mist!"
+    text_para , $59,"'s"
+    text_line , "BUFF Reset!"
     text_wait
 
 _StartedSleepingEffect:
@@ -128309,11 +128399,6 @@ _LightScreenProtectedText:
 _ReflectGainedArmorText:
     text_init , $5a
     text_line , "gained armor!"
-    text_wait
-
-_ShroudedInMistText:
-    text_init , $5a,"'s"
-    text_line , "shrouded in mist!"
     text_wait
 
 _SuckedHealthText:
@@ -129279,11 +129364,6 @@ _AlreadyParalyzedText:
 _AlreadyConfusedText:
     text_init , $59
     text_line , "already confused!"
-    text_wait
-
-_MistAlreadyInUseText:
-    text_init , $5a,"'s"
-    text_line , "already in mist!"
     text_wait
 
 _FocusEnergyAlreadyInUseText:

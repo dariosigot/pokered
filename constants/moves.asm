@@ -54,7 +54,7 @@
     db ACID         , DEFENSE_DOWN_SIDE1_EFFECT  ,  40 , POISON   , 255 , 07 ; pp 30 ; 0 ; Phisical
     db EMBER        , BURN_SIDE_EFFECT2          ,  40 , FIRE     , 255 , 08 ; pp 25 ; 1
     db FLAMETHROWER , BURN_SIDE_EFFECT2          ,  90 , FIRE     , 255 , 14 ; pp 15 ; 1 ; Pwr 95 -> 90
-    db MIST         , MIST_EFFECT                ,   0 , ICE      , 255 , 07 ; pp 30 ; -
+    db MIST         , MIST_EFFECT                ,   0 , ICE      , 255 , 15 ; pp 30 ; - ; Ene 07 -> 15
     db WATER_GUN    , NO_ADDITIONAL_EFFECT       ,  40 , WATER    , 255 , 08 ; pp 25 ; 1
     db HYDRO_PUMP   , NO_ADDITIONAL_EFFECT       , 120 , WATER    , 204 , 36 ; pp  5 ; 1 ; Ene 40 -> 36
     db TSUNAMI      , NO_ADDITIONAL_EFFECT       ,  90 , WATER    , 255 , 14 ; pp 15 ; 1 ; Pwr 95 -> 90
