@@ -114,7 +114,7 @@
     db DEFENSE_CURL , DEFENSE_UP1_EFFECT         ,   0 , RUBBER   , 255 , 07 ; pp 30 ; - ; PP 40 -> 30 ; Type Normal -> Rubber
     db BARRIER      , DEFENSE_UP3_EFFECT         ,   0 , PSYCHIC  , 255 , 16 ; pp 20 ; - ; PP 30 -> 20 ; Defense 3x ; Ene 10 -> 16
     db LIGHT_SCREEN , LIGHT_SCREEN_EFFECT        ,   0 , THUNDER  , 255 , 10 ; pp 20 ; - ; PP 30 -> 20
-    db HAZE         , HAZE_EFFECT                ,   0 , ICE      , 255 , 07 ; pp 30 ; -
+    db HAZE         , HAZE_EFFECT                ,   0 , ICE      , 255 , 15 ; pp 30 ; - ; Ene 07 -> 15
     db REFLECT      , REFLECT_EFFECT             ,   0 , PSYCHIC  , 255 , 10 ; pp 20 ; -
     db FOCUS_ENERGY , FOCUS_ENERGY_EFFECT        ,   0 , FIGHT    , 255 , 25 ; pp 30 ; - ; Type Normal -> Fight ; Ene 07 -> 25
     db BIDE         , BIDE_EFFECT                ,   0 , TYPE_NA  , 255 , 20 ; pp 10 ; -
