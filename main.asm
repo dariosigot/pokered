@@ -58952,9 +58952,6 @@ TrappingEffect:
     ld a,[$d11e]
     and a
     ret z
-    ;call ClearHyperBeam ; since this effect is called before testing whether the move will hit,
-                         ; the target won't need to recharge even if the trapping move missed
-                         ; joenote - will do this later under ApplyAttackToEnemy/Player functions
     set USING_TRAPPING_MOVE,[hl]
     ld a,$FF ; null SelectedMove
     ld [bc],a
@@ -60921,17 +60918,21 @@ JumpMoveEffect_:
      dw StatModifierDownEffect       ; ACCURACY_DOWN_SIDE2_EFFECT
      dw StatModifierDownEffect       ; EVASION_DOWN_SIDE2_EFFECT
 
+; ─────────────────────────────────────
+
 SleepEffect:
-    ld de,W_ENEMYMONSTATUS ; $cfe9
-    ld bc,W_ENEMYBATTSTATUS2 ; $d068
-    ld a,[H_WHOSETURN] ; $FF00+$f3
+    ld de,W_ENEMYMONSTATUS
+    ld bc,W_ENEMYBATTSTATUS2
+    ld a,[H_WHOSETURN]
     and a
     jr z,.done
-    ld de,W_PLAYERMONSTATUS ; $d018
-    ld bc,W_PLAYERBATTSTATUS2 ; $d063
+    ld de,W_PLAYERMONSTATUS
+    ld bc,W_PLAYERBATTSTATUS2
 .done
     call MoveHitTestPlus
     jr nz,.attackMissed
+    call CheckTargetSubstitute
+    jr nz,.didntAffect ; can't Asleep a substitute target
     ld a,[de]
     and SLP
     jr nz,.alreadyAsleep
@@ -60946,27 +60947,37 @@ SleepEffect:
     jr z,.setSleepCounter
     or b ; Apply Sleep Mask to Current Status
     ld [de],a
-    ld hl,.FellAsleepText ; $7245
+    ld hl,.FellAsleepText
     call PlayCurrentMoveAnimation2
     jp DrawHUDsAndPrintText
+
 .attackMissed
-    call PlayCurrentMoveAnimation
-    jp PrintMoveFailureText
+    ld hl,PrintMoveFailureText
+    jr .checkEnd
+.didntAffect
+    ld hl,PrintDidntAffectText
+    jr .checkEnd
 .alreadyAsleep
+    ld hl,PrintAlreadyAsleepText
+    ; ft
+.checkEnd
     call PlayCurrentMoveAnimation
-    jp PrintAlreadyAsleepText
+    jp hl
+
 .FellAsleepText
     TX_FAR _FellAsleepText
     db "@"
 
+; ─────────────────────────────────────
+
 PoisonEffect:
-    ld hl,W_ENEMYMONSTATUS ; $cfe9
-    ld de,W_PLAYERMOVEEFFECT ; $cfd3
-    ld a,[H_WHOSETURN] ; $FF00+$f3
+    ld hl,W_ENEMYMONSTATUS
+    ld de,W_PLAYERMOVEEFFECT
+    ld a,[H_WHOSETURN]
     and a
     jr z,.done
-    ld hl,W_PLAYERMONSTATUS ; $d018
-    ld de,W_ENEMYMOVEEFFECT ; $cfcd
+    ld hl,W_PLAYERMONSTATUS
+    ld de,W_ENEMYMOVEEFFECT
 .done
     ld a,[de]
     cp POISON_EFFECT
@@ -60976,11 +60987,8 @@ PoisonEffect:
 .skipMoveHitTest
     call CheckTargetSubstitute
     jr nz,.didntAffect ; can't poison a substitute target
-    ld a,[hl]
-    ld b,a
-    bit PSN_Bit,a
+    bit PSN_Bit,[hl]
     jr nz,.alreadyPoisoned ; miss if target is already statused
-.retry
     push hl
     ld bc,W_PLAYERMONTYPES-W_PLAYERMONSTATUS
     add hl,bc
@@ -61000,6 +61008,7 @@ PoisonEffect:
     ret nc
 .inflictPoison
     set PSN_Bit,[hl] ; mon is now poisoned
+.retry
     push de
     dec de
     ld a,[H_WHOSETURN] ; $FF00+$f3
@@ -61029,10 +61038,12 @@ PoisonEffect:
     jr z,.regularPoisonEffect
     ld a,b
     call PlayBattleAnimation2
-    jp DrawHUDsAndPrintText
+    jr .DHAndPrintText
 .regularPoisonEffect
     call PlayCurrentMoveAnimation2
+.DHAndPrintText
     jp DrawHUDsAndPrintText
+
 .attackMissed
     ld hl,PrintMoveFailureText
     jr .checkEnd
@@ -61067,6 +61078,7 @@ PoisonEffect:
     ret nz
     call PlayCurrentMoveAnimation
     jp hl
+
 .PoisonedText
     TX_FAR _PoisonedText
     db "@"
@@ -61074,14 +61086,18 @@ PoisonEffect:
     TX_FAR _BadlyPoisonedText
     db "@"
 
+; ─────────────────────────────────────
+
 DrainHPEffect:
     BANKSWITCH_JUMP DrainHPEffect_
+
+; ─────────────────────────────────────
 
 FreezeBurnParalyzeEffect:
     xor a
     ld [$cc5b],a
-    call CheckTargetSubstitute         ;test bit 4 of d063/d068 flags [target has substitute flag]
-    ret nz             ;return if they have a substitute,can't effect them
+    call CheckTargetSubstitute
+    ret nz ; return if they have a substitute,can't effect them
     ld a,[H_WHOSETURN]
     and a
     jp nz,.OpponentAttacker
@@ -61842,9 +61858,9 @@ TwoToFiveAttacksEffect: ; 3f811 (f:7811)
     ld de,$d06f ; EnemyNumAttacksLeft
     ld bc,$cd05
 .asm_3f828
-    bit 2,[hl]
+    bit ATTACKING_MULTIPLE_TIMES,[hl]
     ret nz
-    set 2,[hl]
+    set ATTACKING_MULTIPLE_TIMES,[hl]
     ld hl,W_PLAYERMOVEEFFECT ; $cfd3
     ld a,[H_WHOSETURN] ; $FF00+$f3
     and a
@@ -61895,7 +61911,7 @@ FlinchSideEffect: ; 3f85b (f:785b)
     call CheckZeroDamageOrSideEffectRandom ; call GenRandomInBattle
     cp b
     ret nc
-    set 3,[hl]
+    set FLINCHED,[hl]
     call ClearHyperBeam
     ret
 
@@ -62004,16 +62020,18 @@ Delay50AndPrintText:
     call DelayFrames
     jp PrintText
 
+; ─────────────────────────────────────
+
 ConfusionEffect:
-    ld a,[H_WHOSETURN] ; $FF00+$f3
+    ld a,[H_WHOSETURN]
     and a
-    ld hl,W_ENEMYBATTSTATUS1 ; $d067
+    ld hl,W_ENEMYBATTSTATUS1
     ld bc,$d070 ; EnemyConfusedCounter
-    ld de,W_PLAYERMOVEEFFECT ; $cfd3
+    ld de,W_PLAYERMOVEEFFECT
     jr z,.done
-    ld hl,W_PLAYERBATTSTATUS1 ; $d062
+    ld hl,W_PLAYERBATTSTATUS1
     ld bc,$d06b ; PlayerConfusedCounter
-    ld de,W_ENEMYMOVEEFFECT ; $cfcd
+    ld de,W_ENEMYMOVEEFFECT
 .done
     ld a,[de]
     cp CONFUSION_EFFECT
@@ -62030,9 +62048,9 @@ ConfusionEffect:
     cp $19
     ret nc
 .skipCheckSideEffect
-    bit 7,[hl] ; CONFUSED ; is mon confused?
+    bit CONFUSED,[hl] ; CONFUSED ; is mon confused?
     jr nz,.alreadyConfused
-    set 7,[hl] ; CONFUSED ; mon is now confused
+    set CONFUSED,[hl] ; CONFUSED ; mon is now confused
     call GenRandomInBattle
     and $3
     inc a
@@ -62043,9 +62061,7 @@ ConfusionEffect:
     call nz,PlayCurrentMoveAnimation2
     ld hl,.BecameConfusedText
     jp DrawHUDsAndPrintText
-.BecameConfusedText
-    TX_FAR _BecameConfusedText
-    db "@"
+
 .attackMissed
     ld hl,PrintMoveFailureText
     jr .checkEnd
@@ -62062,6 +62078,12 @@ ConfusionEffect:
     call PlayCurrentMoveAnimation
     jp hl
 
+.BecameConfusedText
+    TX_FAR _BecameConfusedText
+    db "@"
+
+; ─────────────────────────────────────
+
 PrintAlreadyConfusedText:
     ld hl,.AlreadyConfusedText
     jp Delay50AndPrintText
@@ -62073,35 +62095,31 @@ PlayBattleAnimationFromAnotherBank:
    ld a,d
    jp PlayBattleAnimation
 
-; Free
-
-SECTION "ParalyzeEffect",ROMX[$79b1],BANK[$f]
-
-ParalyzeEffect: ; 3f9b1 (f:79b1)
+ParalyzeEffect:
     BANKSWITCH_JUMP ParalyzeEffect_
 
-SubstituteEffect: ; 3f9b9 (f:79b9)
+SubstituteEffect:
     BANKSWITCH_JUMP SubstituteEffectHandler
 
-HyperBeamEffect: ; 3f9c1 (f:79c1)
-    ld hl,W_PLAYERBATTSTATUS2 ; $d063
-    ld a,[H_WHOSETURN] ; $FF00+$f3
+HyperBeamEffect:
+    ld hl,W_PLAYERBATTSTATUS2
+    ld a,[H_WHOSETURN]
     and a
-    jr z,.asm_3f9cc
-    ld hl,W_ENEMYBATTSTATUS2 ; $d068
-.asm_3f9cc
-    set 5,[hl]
+    jr z,.done
+    ld hl,W_ENEMYBATTSTATUS2
+.done
+    set NEEDS_TO_RECHARGE,[hl]
     ret
 
-ClearHyperBeam: ; 3f9cf (f:79cf)
+ClearHyperBeam:
     push hl
-    ld hl,W_ENEMYBATTSTATUS2 ; $d068
-    ld a,[H_WHOSETURN] ; $FF00+$f3
+    ld hl,W_ENEMYBATTSTATUS2
+    ld a,[H_WHOSETURN]
     and a
-    jr z,.asm_3f9db
-    ld hl,W_PLAYERBATTSTATUS2 ; $d063
-.asm_3f9db
-    res 5,[hl]
+    jr z,.done
+    ld hl,W_PLAYERBATTSTATUS2
+.done
+    res NEEDS_TO_RECHARGE,[hl]
     pop hl
     ret
 
@@ -62180,6 +62198,8 @@ MimicEffect: ; 3f9ed (f:79ed)
 LeechSeedEffect:
     BANKSWITCH_JUMP LeechSeedEffect_
 
+; ─────────────────────────────────────
+
 DisableEffect:
     call MoveHitTestPlus
     jr nz,.moveMissed
@@ -62250,6 +62270,7 @@ DisableEffect:
     call GetMoveName
     ld hl,.MoveWasDisabledText ; $7b09
     jp DrawHUDsAndPrintText
+
 .moveMissed
     call PlayCurrentMoveAnimation
     jp PrintMoveFailureText
@@ -62261,6 +62282,7 @@ DisableEffect:
     call PlayCurrentMoveAnimation
     ld hl,.AlreadyDisabledText
     jp Delay50AndPrintText
+
 .MoveWasDisabledText
     db ERROR_TEXT_SOUND
     TX_FAR _MoveWasDisabledText
@@ -62273,6 +62295,8 @@ DisableEffect:
     db ERROR_TEXT_SOUND
     TX_FAR _AlreadyDisabledText
     db "@"
+
+; ─────────────────────────────────────
 
 NothingHappenedText:
     db ERROR_TEXT_SOUND
@@ -80581,53 +80605,7 @@ InitBattleVariables: ; 525af (14:65af)
     ;BANKSWITCH_JUMP PlayBattleMusic
     BANKSWITCH_JUMP InitExplodeFlag
 
-ParalyzeEffect_:
-    ld hl,W_ENEMYMONSTATUS ; $cfe9
-    ld de,W_PLAYERMOVETYPE ; $cfd5
-    ld a,[H_WHOSETURN] ; $FF00+$f3
-    and a
-    jr z,.next
-    ld hl,W_PLAYERMONSTATUS ; $d018
-    ld de,W_ENEMYMOVETYPE ; $cfcf
-.next
-    bit PAR_Bit,[hl]
-    jr nz,.alreadyParalyzed ; miss if target is already paralyzed
-    ld a,[de]
-    cp THUNDER
-    jr nz,.hitTest
-    call CheckGoundOrRock
-    jr z,.doesntAffect
-.hitTest
-    push hl
-    BANKSWITCH MoveHitTestPlus
-    pop hl
-    jr nz,.didntAffect
-    set PAR_Bit,[hl]
-    BANKSWITCH QuarterSpeedDueToParalysis
-    ld c,30
-    call DelayFrames
-    BANKSWITCH PlayCurrentMoveAnimation2
-    BANKSWITCH_JUMP PrintMayNotAttackText
-.alreadyParalyzed
-    ld hl,PrintAlreadyParalyzedText
-    jr .PlayAnimationAndTextFail
-.didntAffect
-    ld hl,PrintDidntAffectText
-    jr .PlayAnimationAndTextFail
-.doesntAffect
-    ld hl,PrintDoesntAffectMonText
-    ; ft
-.PlayAnimationAndTextFail
-    push hl
-    call .PlayCurrentMoveAnimation
-    pop hl
-    jr .BankswitchToF
-.PlayCurrentMoveAnimation
-    ld hl,PlayCurrentMoveAnimation
-    ; ft
-.BankswitchToF
-    ld b,BANK(PlayCurrentMoveAnimation) ; same PrintAlreadyParalyzedText,PrintDidntAffectText
-    jp Bankswitch
+; Free
 
 SECTION "PrintCardKeyText",ROMX[$6673],BANK[$14]
 
@@ -81449,30 +81427,6 @@ SaffronCityText12:
     call PlayCryAndUpdatePokedex
     jp TextScriptEnd
 
-CheckGoundOrRock:
-    push hl
-    ld bc,W_PLAYERMONTYPES-W_PLAYERMONSTATUS
-    add hl,bc
-    ld b,h
-    ld c,l
-    pop hl
-    call .CheckGoundOrRock
-    ret z
-    inc bc
-    call .CheckGoundOrRock
-    ret z
-    inc bc
-    call .CheckGoundOrRock
-    ret z
-    inc bc
-    ; ft
-.CheckGoundOrRock
-    ld a,[bc]
-    cp EARTH
-    ret z
-    cp ROCK
-    ret
-
 PrizeGiveItem:
     call GiveItem
     push af
@@ -81730,6 +81684,101 @@ Mansion4Script_523cf_OneDraw:
     res 5,[hl]
     ret z
     jp Mansion4Script_523cf
+
+
+; ─────────────────────────────────────
+
+ParalyzeEffect_:
+    ld hl,W_ENEMYMONSTATUS
+    ld de,W_PLAYERMOVETYPE
+    ld a,[H_WHOSETURN]
+    and a
+    jr z,.done
+    ld hl,W_PLAYERMONSTATUS
+    ld de,W_ENEMYMOVETYPE
+.done
+    call .MoveHitTestPlus
+    jr nz,.attackMissed
+    call .CheckTargetSubstitute
+    jr nz,.didntAffect ; can't paralize a substitute target
+    bit PAR_Bit,[hl]
+    jr nz,.alreadyParalyzed ; miss if target is already paralyzed
+    ld a,[de]
+    cp THUNDER
+    jr nz,.inflictParalysis
+    call .CheckGoundOrRock
+    jr z,.doesntAffect
+.inflictParalysis
+    set PAR_Bit,[hl]
+    BANKSWITCH QuarterSpeedDueToParalysis
+    ld c,30
+    call DelayFrames
+    BANKSWITCH PlayCurrentMoveAnimation2
+    BANKSWITCH_JUMP PrintMayNotAttackText
+
+.alreadyParalyzed
+    ld hl,PrintAlreadyParalyzedText
+    jr .PlayAnimationAndTextFail
+.attackMissed
+    ld hl,PrintMoveFailureText
+    jr .PlayAnimationAndTextFail
+.didntAffect
+    ld hl,PrintDidntAffectText
+    jr .PlayAnimationAndTextFail
+.doesntAffect
+    ld hl,PrintDoesntAffectMonText
+    ; ft
+.PlayAnimationAndTextFail
+    push hl
+    call .PlayCurrentMoveAnimation
+    pop hl
+    jr .BankswitchToF
+.PlayCurrentMoveAnimation
+    ld hl,PlayCurrentMoveAnimation
+    ; ft
+.BankswitchToF
+    ld b,BANK(PlayCurrentMoveAnimation) ; same PrintAlreadyParalyzedText,PrintMoveFailureText,PrintDidntAffectText
+    jp Bankswitch
+
+.MoveHitTestPlus
+    push hl
+    push de
+    BANKSWITCH MoveHitTestPlus
+    pop de
+    pop hl
+    ret
+.CheckTargetSubstitute
+    push hl
+    push de
+    BANKSWITCH CheckTargetSubstitute
+    pop de
+    pop hl
+    ret
+.CheckGoundOrRock
+    push hl
+    ld bc,W_PLAYERMONTYPES-W_PLAYERMONSTATUS
+    add hl,bc
+    ld b,h
+    ld c,l
+    pop hl
+    call .Check
+    ret z
+    inc bc
+    call .Check
+    ret z
+    inc bc
+    call .Check
+    ret z
+    inc bc
+    ; ft
+.Check
+    ld a,[bc]
+    cp EARTH
+    ret z
+    cp ROCK
+    ret
+
+; ─────────────────────────────────────
 
 SECTION "bank15",ROMX,BANK[$15]
 
