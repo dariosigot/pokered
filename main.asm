@@ -17693,7 +17693,12 @@ ChoiceMonSimpleMenu:
     db "SWITCH","@"
 
 DrainHPEffect_:
-    ld de,W_DAMAGE+1
+    ld hl,W_DAMAGE
+    ld a,[hli]
+    or [hl]
+    ret z
+    ld d,h ; de = W_DAMAGE+1
+    ld e,l ; ...
     ld hl,wBattleValueToPrint+1
     ld a,[de]
     ld [hld],a
@@ -47400,36 +47405,52 @@ LeechSeedEffect_:
     ld hl,W_PLAYERBATTSTATUS2 ; $d063
     ld de,W_PLAYERMONTYPES
 .done
+    call .MoveHitTestPlus
+    jr nz,.moveMissed
+    call .CheckTargetSubstitute
+    jr nz,.didntAffect ; can't seed a substitute target
+    ld a,[de]
+    cp GRASS
+    jr z,.doesntAffect
+    inc de
+    ld a,[de]
+    cp GRASS
+    jr z,.doesntAffect
+    inc de
+    ld a,[de]
+    cp GRASS
+    jr z,.doesntAffect
+    inc de
+    ld a,[de]
+    cp GRASS
+    jr z,.doesntAffect
+    bit SEEDED,[hl]
+    jr nz,.justSeeded
+    set SEEDED,[hl]
+    BANKSWITCH PlayCurrentMoveAnimation2
+    ld hl,.WasSeededText
+    jp DrawHUDsAndPrintText
+
+.MoveHitTestPlus
     push hl
     push de
     BANKSWITCH MoveHitTestPlus
     pop de
     pop hl
-    jr nz,.moveMissed
-    ld a,[de]
-    cp GRASS
-    jr z,.doesntAffect
-    inc de
-    ld a,[de]
-    cp GRASS
-    jr z,.doesntAffect
-    inc de
-    ld a,[de]
-    cp GRASS
-    jr z,.doesntAffect
-    inc de
-    ld a,[de]
-    cp GRASS
-    jr z,.doesntAffect
-    bit 7,[hl] ; SEEDED
-    jr nz,.justSeeded
-    set 7,[hl] ; SEEDED
-    BANKSWITCH PlayCurrentMoveAnimation2
-    ld hl,.WasSeededText ; $7ef2
-    jp DrawHUDsAndPrintText
+    ret
+.CheckTargetSubstitute
+    push hl
+    push de
+    BANKSWITCH CheckTargetSubstitute
+    pop de
+    pop hl
+    ret
 .moveMissed
     call .PlayCurrentMoveAnimation
     BANKSWITCH_JUMP PrintMoveFailureText
+.didntAffect
+    call .PlayCurrentMoveAnimation
+    BANKSWITCH_JUMP PrintDidntAffectText
 .doesntAffect
     call .PlayCurrentMoveAnimation
     BANKSWITCH_JUMP PrintDoesntAffectMonText
@@ -57427,21 +57448,17 @@ Unknown_3dba3: ; 3dba3 (f:5ba3)
 INCBIN "baserom.gbc",$3dba3,$3dbe2 - $3dba3
 
 PrintMoveFailureText: ; 3dbe2 (f:5be2)
-    ld de,W_PLAYERMOVEEFFECT ; $cfd3
-    ld a,[H_WHOSETURN] ; $FF00+$f3
+    ld de,W_PLAYERMOVEEFFECT
+    ld a,[H_WHOSETURN]
     and a
     jr z,.playersTurn
-    ld de,W_ENEMYMOVEEFFECT ; $cfcd
+    ld de,W_ENEMYMOVEEFFECT
 .playersTurn
-;    ld hl,DoesntAffectMonText ; $5c57
-;    ld a,[W_MOVEMISSED]
-;    and a
-;    jr z,.gotTextToPrint
-    ld hl,AttackMissedText ; $5c42
+    ld hl,AttackMissedText
     ld a,[wCriticalHitOrOHKO] ; CriticalHitOrOHKO
     cp $ff
     jr nz,.gotTextToPrint
-    ld hl,UnaffectedText ; $5c4c
+    ld hl,UnaffectedText
 .gotTextToPrint
     push de
     call Delay50AndPrintText
@@ -58516,8 +58533,11 @@ AttackSubstitute:
     push bc
     BANKSWITCH PrintBattleValueNearMon_
     call RemoveBattleValueBankF
+    ld hl,W_DAMAGE
+    ld a,[hli]
+    or [hl]
     ld hl,.SubstituteTookDamageText
-    call PrintText
+    call nz,PrintText
     pop bc
     pop de
     ld hl,W_DAMAGE
@@ -58532,7 +58552,7 @@ AttackSubstitute:
 .substituteBroke
     ld h,b
     ld l,c
-    res 4,[hl] ; unset the substitute bit
+    res HAS_SUBSTITUTE_UP,[hl]
     ld hl,.SubstituteBrokeText
     call PrintText
 ; flip whose turn it is for the next function call
@@ -59034,11 +59054,9 @@ MoveHitTest:
     jr z,.checkForDigOrFlyStatus
     ld a,[de]
     cp DRAIN_HP_EFFECT
-    jr z,.moveMissed2
+    call z,.ZeroDamage
     cp DREAM_EATER_EFFECT
-    jr z,.moveMissed2
-    cp LEECH_SEED_EFFECT
-    jr z,.moveMissed2
+    call z,.ZeroDamage
 .checkForDigOrFlyStatus
     bit INVULNERABLE,[hl]
     jr z,.NotDigOrFly
@@ -59094,6 +59112,23 @@ MoveHitTest:
 .moveMissed2
     jr .moveMissed
 
+.ZeroDamage
+    push af
+    push de
+    ld hl,W_DAMAGE
+    ld de,wBackupDamage
+    ld a,[hli]
+    ld [de],a
+    inc de
+    ld a,[hld]
+    ld [de],a
+    xor a ; zero the damage
+    ld [hli],a
+    ld [hl],a
+    pop de
+    pop af
+    ret
+
 .enemyTurn
     ld a,[W_ENEMYMOVEEFFECT]
     cp ATTACK_DOWN1_EFFECT
@@ -59138,19 +59173,8 @@ MoveHitTest:
     ret c
 
 .moveMissed
-    ld hl,W_DAMAGE
-    push de
-    ld de,wBackupDamage
-    ld a,[hli]
-    ld [de],a
-    inc de
-    ld a,[hld]
-    ld [de],a
-    pop de
-    xor a ; zero the damage
-    ld [hli],a
-    ld [hl],a
-    inc a
+    call .ZeroDamage
+    ld a,1
     ld [W_MOVEMISSED],a
     ld a,[H_WHOSETURN]
     and a
@@ -62921,8 +62945,7 @@ CheckZeroDamageOrSideEffectRandom:
     push bc
     ld hl,W_DAMAGE
     ld a,[hli]
-    ld b,[hl]
-    or b
+    or [hl]
     jr z,.ZeroDamage
     call GenRandomInBattle
 .end
@@ -128349,11 +128372,6 @@ _NoEffectText:
 _DidntAffectText:
     text_init , "It didn't affect"
     text_line , $59,"!"
-    text_wait
-
-_IsUnaffectedText:
-    text_init , $59
-    text_line , "is unaffected!"
     text_wait
 
 _UnnamedText_3fb74:
