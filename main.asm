@@ -54052,7 +54052,7 @@ MainInBattleLoop:
     and a
     jr z,.HandlePlayerMonFainted
 .AIActionUsedEnemyFirst
-    call HandlePoisonBurnLeechSeed
+    call HandlePoisonBurnLeechSeedParalysis
     jr z,.HandleEnemyMonFainted
 ;#3 - handle player using a move
     xor a
@@ -54064,7 +54064,7 @@ MainInBattleLoop:
     ld a,b
     and a
     jr z,.HandleEnemyMonFainted
-    call HandlePoisonBurnLeechSeed
+    call HandlePoisonBurnLeechSeedParalysis
     jr z,.HandlePlayerMonFainted
     jr .end
 
@@ -54087,7 +54087,7 @@ MainInBattleLoop:
     call z,CheckandResetEnemyActedBit ;reset enemy acted bit if enemy pkmn fainted
     pop af
     jr z,.HandleEnemyMonFainted
-    call HandlePoisonBurnLeechSeed
+    call HandlePoisonBurnLeechSeedParalysis
     jr z,.HandlePlayerMonFainted
 ;#3 - handle enemy using move
     ld a,$1
@@ -54102,7 +54102,7 @@ MainInBattleLoop:
     and a
     jr z,.HandlePlayerMonFainted
 .AIActionUsedPlayerFirst
-    call HandlePoisonBurnLeechSeed
+    call HandlePoisonBurnLeechSeedParalysis
     jr z,.HandleEnemyMonFainted
 
 .end
@@ -54114,10 +54114,10 @@ MainInBattleLoop:
 .HandlePlayerMonFainted
     jp HandlePlayerMonFainted
 
-HandlePoisonBurnLeechSeed:
+HandlePoisonBurnLeechSeedParalysis:
     call DrawHUDsAndHPBars
-HandlePoisonBurnLeechSeed2:
-    BANKSWITCH_JUMP HandlePoisonBurnLeechSeed_
+HandlePoisonBurnLeechSeedParalysis2:
+    BANKSWITCH_JUMP HandlePoisonBurnLeechSeedParalysis_
 
 ; ─────────────────────────────────────────────────────
 
@@ -54248,7 +54248,7 @@ ReplaceFaintedEnemyMon_:
 HandlePoisonBurnAfterPlayerMonFainted:
     ld a,[H_WHOSETURN] ; 0 on player’s turn, 1 on enemy’s turn
     and a
-    call nz,HandlePoisonBurnLeechSeed2
+    call nz,HandlePoisonBurnLeechSeedParalysis2
     ld hl,W_ENEMYMONCURHP
     ld a,[hli]
     or [hl]
@@ -54257,7 +54257,7 @@ HandlePoisonBurnAfterPlayerMonFainted:
 HandlePoisonBurnAfterEnemyMonFainted:
     ld a,[H_WHOSETURN] ; 0 on player’s turn, 1 on enemy’s turn
     and a
-    call z,HandlePoisonBurnLeechSeed2
+    call z,HandlePoisonBurnLeechSeedParalysis2
     ld hl,W_PLAYERMONCURHP
     ld a,[hli]
     or [hl]
@@ -60308,7 +60308,7 @@ HalveAttackDueToBurn:
     ld [hl],b
     ret
 
-CalculateModifiedStats: ; 3ed99 (f:6d99)
+CalculateModifiedStats:
     ld c,$0
 .loop
     call .CalculateModifiedStat
@@ -60377,13 +60377,12 @@ CalculateModifiedStats: ; 3ed99 (f:6d99)
     sub $e7
     ld a,[$FF00+$97]
     sbc $3
-    jp c,Func_3ee0c
+    jr c,.Func_3ee0c
     ld a,$3
     ld [$FF00+$97],a
     ld a,$e7
     ld [$FF00+$98],a
-
-Func_3ee0c: ; 3ee0c (f:6e0c)
+.Func_3ee0c
     ld a,[$FF00+$97]
     ld [hli],a
     ld b,a
@@ -123101,6 +123100,11 @@ _HurtByLeechSeedText:
     text_line , $5a,"!"
     text_done
 
+_ParalysisEndText:
+    text_init , $5a,"'s"
+    text_line , "Paralysis end!"
+    text_done
+
 _EnemyMonFainted:
     text_init , "Enemy "
     text_paus
@@ -137915,37 +137919,47 @@ HandleEnemyRageAndThrashing:
     ret
 
 ; ───────────────────────────────────────
-; HandlePoisonBurnLeechSeed_
+; HandlePoisonBurnLeechSeedParalysis_
 ; ───────────────────────────────────────
 
-HandlePoisonBurnLeechSeed_:
+HandlePoisonBurnLeechSeedParalysis_:
     ld hl,W_PLAYERMONCURHP
     ld de,W_PLAYERBATTSTATUS2
     ld bc,W_PLAYERMONSTATUS
     ld a,[H_WHOSETURN]
     and a
-    jr z,.playersTurn
+    jr z,.ok1
     ld hl,W_ENEMYMONCURHP
     ld de,W_ENEMYBATTSTATUS2
     ld bc,W_ENEMYMONSTATUS
-.playersTurn
+.ok1
     call .IsFainted
-    jp z,.Faintened
+    jr z,.Faintened
     ld a,[bc]
     bit FRZ_Bit,a
-    jp nz,.Frozen
-    push hl
-    ld a,[H_WHOSETURN]
-    and a
-    ld hl,W_ENEMYMONCURHP
-    jr z,.playersTurn2
-    ld hl,W_PLAYERMONCURHP
-.playersTurn2
-    call .IsFainted
-    pop hl
-    jr z,.notLeechSeeded
+    jr nz,.NotFaintened
+    call .HandleLeechSeeded
+    jr z,.Faintened
+    call .HandlePoisoned
+    jr z,.Faintened
+    call .HandleBurned
+    jr z,.Faintened
+    call .HandleParalyzed
+.NotFaintened
+    ld a,1 ; rzf
+    and a  ; ...
+    ret
+.Faintened
+    ld c,20
+    call DelayFrames
+    xor a ; szf
+    ret
+
+.HandleLeechSeeded
     ld a,[de]
     bit SEEDED,a
+    jr z,.notLeechSeeded
+    call .IsOpponentFainted
     jr z,.notLeechSeeded
     push bc
     push hl
@@ -137969,8 +137983,14 @@ HandlePoisonBurnLeechSeed_:
     call .WaitForTextScrollButtonPress
     pop bc
     call .IsFainted
-    jr z,.Faintened
+    ret z
 .notLeechSeeded
+    jr .NotFaintened
+.HurtByLeechSeedText
+    TX_FAR _HurtByLeechSeedText
+    db "@"
+
+.HandlePoisoned
     ld a,[bc]
     bit PSN_Bit,a
     jr z,.notPoisoned
@@ -137995,8 +138015,14 @@ HandlePoisonBurnLeechSeed_:
     call .WaitForTextScrollButtonPress
     pop bc
     call .IsFainted
-    jr z,.Faintened
+    ret z
 .notPoisoned
+    jr .NotFaintened
+.HurtByPoisonText
+    TX_FAR _HurtByPoisonText
+    db "@"
+
+.HandleBurned
     ld a,[bc]
     bit BRN_Bit,a
     jr z,.notBurned
@@ -138021,33 +138047,47 @@ HandlePoisonBurnLeechSeed_:
     call .WaitForTextScrollButtonPress
     pop bc
     call .IsFainted
-    jr z,.Faintened
+    ret z
 .notBurned
-.Frozen
-    call .IsFainted
-    jr z,.Faintened
-.NotFaintened
-    ld a,1 ; rzf
-    and a  ; ...
-    ret
-.Faintened
-    ld c,20
-    call DelayFrames
-    xor a ; szf
-    ret
-.HurtByPoisonText
-    TX_FAR _HurtByPoisonText
-    db "@"
+    jp .NotFaintened
 .HurtByBurnText
     TX_FAR _HurtByBurnText
     db "@"
-.HurtByLeechSeedText
-    TX_FAR _HurtByLeechSeedText
+
+.HandleParalyzed
+    ld a,[bc]
+    bit PAR_Bit,a
+    ret z
+;UndoPar
+    push hl
+    push bc
+    push de
+    push bc
+    ld d,%0000100 ; bit 2 = speed
+    PREDEF UndoBurnParStats
+    pop hl
+    res PAR_Bit,[hl]
+    ld hl,.ParalysisEndText
+    ld a,[H_WHOSETURN]
+    and a
+    push af
+    call z,DrawPlayerHUDAndPrintText
+    pop af
+    call nz,DrawEnemyHUDAndPrintText
+    call .WaitForTextScrollButtonPress
+    pop de
+    pop bc
+    pop hl
+    ret
+.ParalysisEndText
+    TX_FAR _ParalysisEndText
     db "@"
+
 .PlayMoveAnimation
     ld [$D07C],a
     call Delay3
     PREDEF_JUMP MoveAnimation
+
 .WaitForTextScrollButtonPress
     push hl
     ld a,[H_WHOSETURN]
@@ -138062,11 +138102,26 @@ HandlePoisonBurnLeechSeed_:
     call WaitForTextScrollButtonPress
     pop hl
     ret
+
 .IsFainted
-    ld a,[hli]      ; Test If Fainted
-    or [hl]         ; ...
-    dec hl          ; ...
+    ld a,[hli]
+    or [hl]
+    dec hl
     ret
+
+.IsOpponentFainted
+    push hl
+    ld a,[H_WHOSETURN]
+    and a
+    ld hl,W_ENEMYMONCURHP
+    jr z,.ok2
+    ld hl,W_PLAYERMONCURHP
+.ok2
+    call .IsFainted
+    pop hl
+    ret
+
+; ───────────────────────────────────────
 
 ; decreases the mon's current HP by 1/16 of the Max HP (multiplied by number of toxic ticks if active)
 ; hl: HP pointer
