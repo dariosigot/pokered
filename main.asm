@@ -137936,6 +137936,10 @@ HandlePoisonBurnLeechSeedParalysis_:
     ld a,[bc]
     bit PAR_Bit,a
     ret z
+    call .GenRandomInBattle
+    and %00000111
+    ret nz
+    ld a,[bc]
     res PAR_Bit,a
     ld [bc],a
     call CalculateNewStatsAndApplyBoostPenalties
@@ -137993,6 +137997,13 @@ HandlePoisonBurnLeechSeedParalysis_:
 .ok2
     call .IsFainted
     pop hl
+    ret
+
+.GenRandomInBattle
+    push bc
+    BANKSWITCH GenRandomInBattleFromOtherBANK
+    ld a,d
+    pop bc
     ret
 
 ; ───────────────────────────────────────
