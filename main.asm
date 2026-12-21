@@ -23761,25 +23761,6 @@ ItemUseBall:
 
 ; ─────────────────────────────────────
 
-;joenote - undo brn/par stat changes for Full Restore after restoring HP in battle
-UndoBurnParStats_FullRestore:
-    push hl
-    push de
-    ld a,[H_WHOSETURN]
-    push af
-    xor a    ;forcibly set it to the player's turn
-    ld [H_WHOSETURN],a
-    ;undo brn/par stat changes
-    ld d,%0000101 ; bit 0 = attack | bit 2 = speed
-    PREDEF UndoBurnParStats
-    pop af
-    ld [H_WHOSETURN],a
-    pop de
-    pop hl
-    ret
-
-; ─────────────────────────────────────
-
 ItemUseTownMap:
     ld a,[W_ISINBATTLE]
     and a
@@ -24043,28 +24024,17 @@ ItemUseMedicine:
     cp d ; is pokemon the item was used on active in battle?
     jp nz,.doneHealing
 ; if it is active in battle
-    push hl ; Backup status ailment in the party data
+    ld a,[hl]
+    ld [W_PLAYERMONSTATUS],a ; remove the status ailment in the in-battle pokemon data
+    push af ; Backup status ailment in the party data
     ld a,[H_WHOSETURN] ; Backup Turn
     push af            ; ...
     xor a              ; Force player turn
     ld [H_WHOSETURN],a ; ...
-    push de
-    ld d,%00000000 ; initialize all Flags Zero
-    bit BRN_Bit,c
-    jr nz,.SkipBrnFlag
-    set 0,d ; bit 0 = attack
-.SkipBrnFlag
-    bit PAR_Bit,c
-    jr nz,.SkipParFlag
-    set 2,d ; bit 2 = speed
-.SkipParFlag
-    PREDEF UndoBurnParStats
-    pop de
+    BANKSWITCH CalculateNewStatsAndApplyBoostPenalties
     pop af             ; Restore Turn
     ld [H_WHOSETURN],a ; ...
-    pop hl ; Restore status ailment in the party data
-    ld a,[hl]
-    ld [W_PLAYERMONSTATUS],a ; remove the status ailment in the in-battle pokemon data
+    pop af ; Restore status ailment in the party data
     bit PSN_Bit,a
     jr nz,.SkipRemoveToxic
     xor a
@@ -24298,11 +24268,11 @@ ItemUseMedicine:
     jr nz,.updateInBattleData
     ld bc,-31
     add hl,bc
-    ld a,[W_ISINBATTLE]
-    and a
-    call nz,UndoBurnParStats_FullRestore
     xor a
     ld [hl],a ; remove the status ailment in the party data
+    ld a,[W_ISINBATTLE]
+    and a
+    call nz,.UndoBurnParStats_FullRestore
 .updateInBattleData
     ld h,d
     ld l,e
@@ -24648,6 +24618,19 @@ ItemUseMedicine:
     ld b,[hl]
     ld a,[H_QUOTIENT + 2]
     sbc b
+    ret
+
+.UndoBurnParStats_FullRestore
+    push de
+    ld a,[H_WHOSETURN]
+    push af
+    xor a    ;forcibly set it to the player's turn
+    ld [H_WHOSETURN],a
+    ;undo brn/par stat changes
+    BANKSWITCH CalculateNewStatsAndApplyBoostPenalties
+    pop af
+    ld [H_WHOSETURN],a
+    pop de
     ret
 
 .MustChoiceActiveText
@@ -49518,90 +49501,6 @@ WriteEnergyAllMoves_:
 
 ; ──────────────────────────────────────────────────────────────────────────
 
-; Input ► d = bit mask to stats to consider (bit 0 attack, bit 2 speed)
-UndoBurnParStats:
-    call Load16BitRegisters
-    ld hl,W_PLAYERMONSTATUS
-    ld a,[H_WHOSETURN]
-    and a
-    jr z,.checkburn
-    ld hl,W_ENEMYMONSTATUS
-.checkburn
-    ld a,[hl]             ;load statuses
-    bit BRN_Bit,a         ;test for burn
-    jr z,.checkpar
-    push af
-    ld a,%0000001 ; bit 0 = attack
-    and d
-    jr z,.checkpar
-    ld [wStatsToDouble],a ;set attack to be doubled to undo the stat change of BRN
-    call DoubleSelectedStats
-    pop af
-.checkpar
-    bit PAR_Bit,a         ;test for paralyze
-    jr z,.return
-    ld a,%00000100 ; bit 2 = speed
-    and d
-    jr z,.return
-    ld [wStatsToDouble],a ;set speed to be doubled (done twice) to undo the stat change of PAR
-    call DoubleSelectedStats
-    call DoubleSelectedStats
-.return
-    xor a
-    ld [wStatsToDouble],a ;reset the stat change bits
-    ret
-
-DoubleSelectedStats:
-    ld a,[H_WHOSETURN]
-    and a
-    ld hl,W_PLAYERMONATK
-    jr z,.notEnemyTurn
-    ld hl,W_ENEMYMONATTACK
-.notEnemyTurn
-    ld a,[wStatsToDouble]
-    ld c,4
-    ld b,a
-.loop
-    srl b
-    call c,.doubleStat
-    inc hl
-    inc hl
-    dec c
-    ret z
-    jr .loop
-.doubleStat
-    push bc
-    ld a,[hli]
-    ld b,a
-    ld c,[hl] ; bc holds value of stat to double
-;double the stat
-    sla c
-    rl b
-;cap stat at 999
-    ;b register contains high byte & c register contains low byte
-    ld a,c ;let's work on low byte first. Note that decimal 999 is $03E7 in hex.
-    sub 999 % $100 ;a = a - ($03E7 % $100). Gives a = a - $E7. A byte % $100 always gives the lesser nibble.
-    ;Note that if a < $E7 then the carry bit 'c' in the flag register gets set due to overflowing with a negative result.
-    ld a,b ;now let's work on the high byte
-    sbc 999 / $100 ;a = a - ($03E7 / $100 + c_flag). Gives a = a - ($03 + c_flag). A byte / $100 always gives the greater nibble.
-    ;Note again that if a < $03 then the carry bit remains set.
-    ;If the bit is already set from the lesser nibble,then its addition here can still make it remain set if a is low enough.
-    jr c,.donecapping ;jump to next marker if the c_flag is set. This only remains set if BC <  the cap of $03E7.
-    ;else let's continue and set the 999 cap
-    ld a,999 / $100 ; else load $03 into a
-    ld b,a ;and store it as the high byte
-    ld a,999 % $100 ; else load $E7 into a
-    ld c,a ;and store it as the low byte
-    ;now registers b & c together contain $03E7 for a capped stat value of 999
-.donecapping
-    ld a,c
-    ld [hld],a
-    ld [hl],b
-    pop bc
-    ret
-
-; ──────────────────────────────────────────────────────────────────────────
-
 Func_396d3:
     xor a
     ld [W_ENEMYMONID],a
@@ -50243,30 +50142,25 @@ DoEvolution_HandleAlternative:
 AICureStatus:
 ; cures the status of enemy's active pokemon
     ld a,[W_ENEMYMONNUMBER]
-    ld hl,$D8A8
-    ld bc,$2C
+    ld hl,wEnemyMons+4
+    ld bc,44
     call AddNTimes
     xor a
     ld [hl],a ; clear status in enemy team roster
+    ld [W_ENEMYMONSTATUS],a ; clear status of active enemy
+    ld [W_ENEMYTOXICCOUNTER], a ;clear toxic counter
+    ld hl,W_ENEMYBATTSTATUS3 ;clear toxic bit
+    res 0,[hl]
     ld a,[H_WHOSETURN]
     push af
     ld a,1 ; forcibly set it to the AI's turn
     ld [H_WHOSETURN],a
     ; undo brn/par stat changes
-    ld d,%0000101 ; bit 0 = attack | bit 2 = speed
-    PREDEF UndoBurnParStats
+    BANKSWITCH CalculateNewStatsAndApplyBoostPenalties
     pop af
     ld [H_WHOSETURN],a
-    xor a
-    ld [W_ENEMYMONSTATUS],a ; clear status of active enemy
-    ld [W_ENEMYTOXICCOUNTER], a ;clear toxic counter
-    ld hl,W_ENEMYBATTSTATUS3 ;clear toxic bit
-    res 0,[hl]
     ; need to redraw the enemy trainer hud
-    push af
-    BANKSWITCH DrawEnemyHUDAndHPBar
-    pop af
-    ret
+    BANKSWITCH_JUMP DrawEnemyHUDAndHPBar
 
 AIUseLemonade:
 ; enemy trainer heals his monster with a lemonade
@@ -52803,16 +52697,13 @@ HealEffect_:
     push af
     ld c,50
     call DelayFrames
-    ld hl,W_PLAYERMONSTATUS ; $d018
-    ld a,[H_WHOSETURN] ; $FF00+$f3
+    ld hl,W_PLAYERMONSTATUS
+    ld a,[H_WHOSETURN]
     and a
     jr z,.restEffect
-    ld hl,W_ENEMYMONSTATUS ; $cfe9
+    ld hl,W_ENEMYMONSTATUS
 .restEffect
     push hl
-;undo the stat-changing effects of burn and paralyze and clear toxic info
-    ld d,%0000101 ; bit 0 = attack | bit 2 = speed
-    PREDEF UndoBurnParStats
     ld hl,W_PLAYERBATTSTATUS3     ; load in for toxic bit
     ld de,W_PLAYERTOXICCOUNTER    ; load in for toxic counter
     ld a,[H_WHOSETURN]
@@ -52830,7 +52721,11 @@ HealEffect_:
     pop hl
     ld a,[hl]
     and a
-    ld [hl],3 ; clear status and set number of turns asleep to 3
+    ld [hl],SLP ; clear status and set number of turns asleep to 3
+;undo the stat-changing effects of burn and paralyze and clear toxic info
+    push af
+    BANKSWITCH CalculateNewStatsAndApplyBoostPenalties
+    pop af
     ld hl,StartedSleepingEffect
     jr z,.printRestText
     ld hl,FellAsleepBecameHealthyText ; if mon had an status
@@ -53042,28 +52937,7 @@ TransformEffect_:
     ld de,wPlayerMonStatMods ; $cd1a
     call Func_3bb7d
 
-    ; Calculate New Stats & Apply Boost/Penaties
-    ld a,[$d11e]
-    push af
-    ld a,[H_WHOSETURN]
-    ld [$d11e],a
-    BANKSWITCH CalculateModifiedStats
-    pop af
-    ld [$d11e],a
-    ld a,[H_WHOSETURN]
-    and a
-    BANKSWITCH_Z ApplyBadgeStatBoostsFull
-    ld a,[H_WHOSETURN]
-    push af
-    and a
-    ld hl,ApplyBurnAndParalysisPenaltiesToPlayer
-    jr z,.ApplyBurnAndParalysisPenalties
-    ld hl,ApplyBurnAndParalysisPenaltiesToEnemy
-.ApplyBurnAndParalysisPenalties
-    ld b,BANK(ApplyBurnAndParalysisPenaltiesToPlayer) ; ApplyBurnAndParalysisPenaltiesToEnemy
-    call Bankswitch
-    pop af
-    ld [H_WHOSETURN],a
+    BANKSWITCH CalculateNewStatsAndApplyBoostPenalties
 
     call .TransformAnimation
     call Delay3
@@ -53139,8 +53013,8 @@ TransformEffect_:
 ;joenote - reorganizing these AI routines to jump on carry instead of returning on not-carry
 ;also adding recognition of a switch-pkmn bit
 
-
 ; ─────────────────────────────────────────────────────────────
+
 JugglerAI:
     cp $40 ; 25%
     ret nc
@@ -60308,13 +60182,15 @@ HalveAttackDueToBurn:
     ld [hl],b
     ret
 
+; ───────────────────────────────────────
+
 CalculateModifiedStats:
-    ld c,$0
+    ld c,0
 .loop
     call .CalculateModifiedStat
     inc c
     ld a,c
-    cp $4
+    cp 4
     jr nz,.loop
     ret
 
@@ -60326,74 +60202,76 @@ CalculateModifiedStats:
     ld a,c
     ld hl,W_PLAYERMONATK
     ld de,$cd12 ; PlayerMonUnmodifiedAttack
-    ld bc,wPlayerMonAttackMod ; $cd1a
-    jr z,.asm_3edc0
+    ld bc,wPlayerMonAttackMod
+    jr z,.done1
     ld hl,W_ENEMYMONATTACK
     ld de,$cd26 ; EnemyMonUnmodifiedAttack
-    ld bc,wEnemyMonStatMods ; $cd2e
-.asm_3edc0
+    ld bc,wEnemyMonStatMods
+.done1
     add c
     ld c,a
-    jr nc,.asm_3edc5
+    jr nc,.done2
     inc b
-.asm_3edc5
+.done2
     ld a,[bc]
     pop bc
     ld b,a
     push bc
     sla c
-    ld b,$0
+    ld b,0
     add hl,bc
     ld a,c
     add e
     ld e,a
-    jr nc,.asm_3edd4
+    jr nc,.done3
     inc d
-.asm_3edd4
+.done3
     pop bc
     push hl
-    ld hl,StatModifierRatios ; $76cb
+    ld hl,StatModifierRatios
     dec b
     sla b
     ld c,b
-    ld b,$0
+    ld b,0
     add hl,bc
     xor a
-    ld [H_NUMTOPRINT],a ; $FF00+$96 (aliases: H_MULTIPLICAND)
+    ld [H_MULTIPLICAND],a
     ld a,[de]
-    ld [$FF00+$97],a
+    ld [H_MULTIPLICAND+1],a
     inc de
     ld a,[de]
-    ld [$FF00+$98],a
+    ld [H_MULTIPLICAND+2],a
     ld a,[hli]
-    ld [H_REMAINDER],a ; $FF00+$99 (aliases: H_DIVISOR,H_MULTIPLIER,H_POWEROFTEN)
+    ld [H_MULTIPLIER],a
     call Multiply
     ld a,[hl]
-    ld [H_REMAINDER],a ; $FF00+$99 (aliases: H_DIVISOR,H_MULTIPLIER,H_POWEROFTEN)
-    ld b,$4
+    ld [H_DIVISOR],a
+    ld b,4
     call Divide
     pop hl
-    ld a,[$FF00+$98]
-    sub $e7
-    ld a,[$FF00+$97]
-    sbc $3
-    jr c,.Func_3ee0c
-    ld a,$3
-    ld [$FF00+$97],a
-    ld a,$e7
-    ld [$FF00+$98],a
-.Func_3ee0c
-    ld a,[$FF00+$97]
+    ld a,[H_QUOTIENT+3]
+    sub 999 % $100
+    ld a,[H_QUOTIENT+2]
+    sbc 999 / $100
+    jr c,.skip
+    ld a,999 / $100
+    ld [H_QUOTIENT+2],a
+    ld a,999 % $100
+    ld [H_QUOTIENT+3],a
+.skip
+    ld a,[H_QUOTIENT+2]
     ld [hli],a
     ld b,a
-    ld a,[$FF00+$98]
+    ld a,[H_QUOTIENT+3]
     ld [hl],a
     or b
-    jr nz,.asm_3ee17
+    jr nz,.NotZero
     inc [hl]
-.asm_3ee17
+.NotZero
     pop bc
     ret
+
+; ───────────────────────────────────────
 
 ApplyBadgeStatBoostsFull:
     xor a
@@ -61340,7 +61218,7 @@ StatModifierUpEffect:
                  ; paralysis and burn penalties, as well as badge boosts are ignored
     push hl
     push bc
-    ld hl,StatModifierRatios ; $76cb
+    ld hl,StatModifierRatios
     dec b
     sla b
     ld c,b
@@ -61577,7 +61455,7 @@ StatModifierDownEffect:
 .recalculateStat
     push hl
     push bc
-    ld hl,StatModifierRatios ; $76cb
+    ld hl,StatModifierRatios
     dec b
     sla b
     ld c,b
@@ -138058,15 +137936,9 @@ HandlePoisonBurnLeechSeedParalysis_:
     ld a,[bc]
     bit PAR_Bit,a
     ret z
-;UndoPar
-    push hl
-    push bc
-    push de
-    push bc
-    ld d,%0000100 ; bit 2 = speed
-    PREDEF UndoBurnParStats
-    pop hl
-    res PAR_Bit,[hl]
+    res PAR_Bit,a
+    ld [bc],a
+    call CalculateNewStatsAndApplyBoostPenalties
     ld hl,.ParalysisEndText
     ld a,[H_WHOSETURN]
     and a
@@ -138074,11 +137946,7 @@ HandlePoisonBurnLeechSeedParalysis_:
     call z,DrawPlayerHUDAndPrintText
     pop af
     call nz,DrawEnemyHUDAndPrintText
-    call .WaitForTextScrollButtonPress
-    pop de
-    pop bc
-    pop hl
-    ret
+    jr .WaitForTextScrollButtonPressNoUpdateHUDs
 .ParalysisEndText
     TX_FAR _ParalysisEndText
     db "@"
@@ -138088,6 +137956,11 @@ HandlePoisonBurnLeechSeedParalysis_:
     call Delay3
     PREDEF_JUMP MoveAnimation
 
+.WaitForTextScrollButtonPressNoUpdateHUDs
+    push hl
+    jr .WFTSBP
+    ; ft
+
 .WaitForTextScrollButtonPress
     push hl
     ld a,[H_WHOSETURN]
@@ -138096,8 +137969,9 @@ HandlePoisonBurnLeechSeedParalysis_:
     PREDEF_Z DrawPlayerHUDAndHPBar
     pop af
     PREDEF_NZ DrawEnemyHUDAndHPBar
+.WFTSBP
     ld a,$EE
-    FuncCoord 18,16 ; $c4f2
+    FuncCoord 18,16
     ld [Coord],a
     call WaitForTextScrollButtonPress
     pop hl
@@ -138119,6 +137993,33 @@ HandlePoisonBurnLeechSeedParalysis_:
 .ok2
     call .IsFainted
     pop hl
+    ret
+
+; ───────────────────────────────────────
+
+; Calculate New Stats & Apply Boost/Penalties
+CalculateNewStatsAndApplyBoostPenalties:
+    ld a,[$d11e]
+    push af
+    ld a,[H_WHOSETURN]
+    ld [$d11e],a
+    BANKSWITCH CalculateModifiedStats
+    pop af
+    ld [$d11e],a
+    ld a,[H_WHOSETURN]
+    and a
+    BANKSWITCH_Z ApplyBadgeStatBoostsFull
+    ld a,[H_WHOSETURN]
+    push af
+    and a
+    ld hl,ApplyBurnAndParalysisPenaltiesToPlayer
+    jr z,.ApplyBurnAndParalysisPenalties
+    ld hl,ApplyBurnAndParalysisPenaltiesToEnemy
+.ApplyBurnAndParalysisPenalties
+    ld b,BANK(ApplyBurnAndParalysisPenaltiesToPlayer) ; ApplyBurnAndParalysisPenaltiesToEnemy
+    call Bankswitch
+    pop af
+    ld [H_WHOSETURN],a
     ret
 
 ; ───────────────────────────────────────
@@ -144714,7 +144615,7 @@ GetAttackerType_Predef:                    NEW_PREDEF GetAttackerType_          
 AdjustDamageForMoveType_GetInputPredef:    NEW_PREDEF AdjustDamageForMoveType_GetInput    ; $6E
 UpgradeTrainerSet_Predef:                  NEW_PREDEF UpgradeTrainerSet_                  ; $6F
 IsMonInCurrentMapPredef:                   NEW_PREDEF IsMonInCurrentMap                   ; $70
-UndoBurnParStatsPredef:                    NEW_PREDEF UndoBurnParStats                    ; $71
+ds 3                                                                                      ; $71
 DrawHUDsAndHPBarsPredef:                   NEW_PREDEF DrawHUDsAndHPBars                   ; $72
 GetAttackAnimationPointers_Predef:         NEW_PREDEF GetAttackAnimationPointers_         ; $73
 _IsItemInBagOrBoxPredef:                   NEW_PREDEF _IsItemInBagOrBox                   ; $74
