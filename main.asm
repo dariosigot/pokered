@@ -144162,8 +144162,8 @@ _LoadEnemyMonData_CalcStats:
     push de
     ld de,W_ENEMYMON1MOVE3+$6 ; TempStatExp - 1
     push de ; Store Stat Exp -1 Pointer
-    ld a,[W_ENEMYBATTSTATUS3] ; $d069
-    bit 3,a
+    ld a,[W_ENEMYBATTSTATUS3]
+    bit TRANSFORMED,a
     jr nz,.SkipCalculation
     call WriteRandomStatExpByLevel
     call .CopyDV
