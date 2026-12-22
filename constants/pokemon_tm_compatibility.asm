@@ -1299,9 +1299,9 @@ DittoTMCompatibility:
     tmlearn 0
     tmlearn 0
     tmlearn 0
-    tmlearn 31,35                   ; |MIMIC|METRONOME|
-    tmlearn 0
-    tmlearn 44                      ; |REST|
+    tmlearn 31                      ; |MIMIC|
+    tmlearn 33,35                   ; |REFLECT|METRONOME|
+    tmlearn 41,44                   ; |LIGHT_SCREEN|REST|
     tmlearn 50                      ; |SUBSTITUTE|
     tmlearn 0
 ; ──────────────────────────────────────────────────────────────────────

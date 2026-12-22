@@ -23614,7 +23614,7 @@ ItemUseBall:
     cp $63
     ld hl,.ItemUseBallText04
     jp z,.PrintNotCaught
-    ld hl,$cfe6    ;current HP
+    ld hl,W_ENEMYMONCURHP ;current HP
     ld a,[hli]
     push af
     ld a,[hli]
@@ -49564,8 +49564,8 @@ RegainedHealthText:
     TX_FAR _RegainedHealthText
     db "@"
 
-Func_3bb7d:
-    ld a,[H_WHOSETURN] ; $FF00+$f3
+Copy10Stats:
+    ld a,[H_WHOSETURN]
     and a
     jr z,.asm_3bb86
     push hl
@@ -49573,7 +49573,7 @@ Func_3bb7d:
     ld l,e
     pop de
 .asm_3bb86
-    ld bc,$8
+    ld bc,10
     jp CopyData
 
 HandleBitArray_BankE:
@@ -50344,12 +50344,19 @@ SwitchEnemyMon:
     call SwitchEnemyCheckTrapping
     ld a,[W_ENEMYMONNUMBER]
     ld hl,W_ENEMYMON1HP
-    ld bc,$2C
+    ld bc,W_PARTYMON2DATA - W_PARTYMON1DATA
     call AddNTimes
     ld d,h
     ld e,l
-    ld hl,W_ENEMYMONCURHP
+    push de
+    ld de,W_PARTYMON1_MAXHP-W_PARTYMON1_HP
+    add hl,de
+    ld de,W_ENEMYMONCURHP
+    call GetEnemyMaxCurrentHP
+    ld h,d
+    ld l,e
     ld bc,4
+    pop de
     call CopyData
 
     ld hl,.AIBattleWithdrawText
@@ -52806,12 +52813,13 @@ HealEffect_:
     ld hl,RegainedHealthText ; $7aac
     jp DrawHUDsAndPrintText
 
+; ─────────────────────────────────────────────────────────────
+
 TransformEffect_:
     call .HideSubstitute
     ld hl,W_PLAYERMONID
     ld de,W_ENEMYMON_START
-    ld a,[H_WHOSETURN] ; $FF00+$f3
-    and a
+    call .WhoseTurn
     ld a,[W_PLAYERBATTSTATUS1]
     jr nz,.done
     push hl
@@ -52823,8 +52831,7 @@ TransformEffect_:
     bit INVULNERABLE,a
     jp nz,.attackMissed
     push hl
-    ld a,[H_WHOSETURN] ; $FF00+$f3
-    and a
+    call .WhoseTurn
     jr nz,.skipResetLastMove
     ld a,0                        ; If Success during player
     ld [wPlayerMoveListIndex],a   ; turn reset move last choice
@@ -52859,8 +52866,7 @@ TransformEffect_:
     inc de
     inc bc
     call CopyData
-    ld a,[H_WHOSETURN]
-    and a
+    call .WhoseTurn
     ld bc,W_PLAYERBATTSTATUS3
     jr z,.SkipBackupDV
     ld bc,W_ENEMYBATTSTATUS3
@@ -52883,8 +52889,7 @@ TransformEffect_:
     set TRANSFORMED,a ; Set Transformed
     ld [bc],a
 ; ───────────────────────── Conflict with Disable Start
-    ld a,[H_WHOSETURN]
-    and a
+    call .WhoseTurn
     jr nz, .undo_enemy_disable
 .undo_player_disable
     xor a
@@ -52906,25 +52911,20 @@ TransformEffect_:
     ld a,[hli]
     ld [de],a
     inc de
-    inc hl
-    inc hl
-    inc de
-    inc de
-
-    ; Copy Original 4 Stats
-    ld bc,8
+    ld bc,10
     add hl,bc
     push hl
-    ld a,[H_WHOSETURN]
-    and a
-    ld hl,$cd26 ; EnemyMonUnmodifiedAttack
+
+    ; Copy Original 5 Stats
+    call .WhoseTurn
+    ld hl,$cd24 ; EnemyMonUnmodifiedMaxHp
     jr z,.ContinueCopy4Stats
-    ld hl,$cd12 ; PlayerMonUnmodifiedAttack
+    ld hl,$cd10 ; PlayerMonUnmodifiedMaxHp
 .ContinueCopy4Stats
     call CopyData
-    pop hl
 
     ; Copy Types
+    pop hl
     ld bc,4
     call CopyData
 
@@ -52932,20 +52932,52 @@ TransformEffect_:
     ld a,[hl]
     ld [$d11e],a
     call GetMonName
-    ld hl,$cd26 ; EnemyMonUnmodifiedAttack
-    ld de,$cd12 ; PlayerMonUnmodifiedAttack
-    call Func_3bb7d
-    ;ld hl,wEnemyMonStatMods ; $cd2e
-    ;ld de,wPlayerMonStatMods ; $cd1a
-    ;call Func_3bb7d
+    ld hl,$cd24 ; EnemyMonUnmodifiedMaxHp
+    ld de,$cd10 ; PlayerMonUnmodifiedMaxHp
+    call Copy10Stats
 
     BANKSWITCH CalculateNewStatsAndApplyBoostPenalties
+
+    ; Cut Current HP to MAX
+    call .WhoseTurn
+    ld hl,W_ENEMYMONMAXHP
+    ld de,W_ENEMYMONCURHP
+    jr nz,.done1
+    ld hl,W_PLAYERMONMAXHP
+    ld de,W_PLAYERMONCURHP
+.done1
+    ld a,[de]
+    ld b,a
+    ld a,[hl]
+    sub b
+    jr c,.CutCurrent
+    inc hl
+    inc de
+    ld a,[de]
+    ld b,a
+    ld a,[hl]
+    sub b
+    dec hl
+    dec de
+    jr nc,.DontCutCurrent
+.CutCurrent
+    ld a,[hli]
+    ld [de],a
+    inc de
+    ld a,[hl]
+    ld [de],a
+.DontCutCurrent
 
     call .TransformAnimation
     call Delay3
     call .RestoreSubstitute
     ld hl,UnnamedText_3bb92 ; $7b92
     jp DrawHUDsAndPrintText
+
+.WhoseTurn
+    ld a,[H_WHOSETURN]
+    and a
+    ret
 .attackMissed
     ld a,1
     ld [W_MOVEMISSED],a
@@ -53428,6 +53460,27 @@ CryData:
     db $18,$F7,$7E; 158 - MON_158
     db $18,$F7,$7E; 159 - MON_159
 
+GetEnemyMaxCurrentHP:
+    ld a,[de]
+    ld b,a
+    ld a,[hl]
+    sub b
+    jr c,.CutCurrent
+    inc hl
+    inc de
+    ld a,[de]
+    ld b,a
+    ld a,[hl]
+    sub b
+    dec hl
+    dec de
+    jr nc,.DontCutCurrent
+.CutCurrent
+    ld d,h
+    ld e,l
+.DontCutCurrent
+    ret
+
 SECTION "bankF",ROMX,BANK[$F]
 
 ; These are move effects (second value from the Moves table in bank $E).
@@ -53784,7 +53837,7 @@ MainInBattleLoop:
     ld a,[hli]
     or [hl]
     jp z,HandlePlayerMonFainted  ; test if current player mon is fainted
-    ld hl,$cfe6
+    ld hl,W_ENEMYMONCURHP
     ld a,[hli]
     or [hl]
     jp z,HandleEnemyMonFainted
@@ -54863,7 +54916,7 @@ EnemySendOutFirstMon:
     ld [W_ENEMYMONID],a
     ld [$CF91],a
     call LoadEnemyMonData
-    ld hl,$CFE6
+    ld hl,W_ENEMYMONCURHP
     ld a,[hli]
     ld [$CCE3],a
     ld a,[hl]
@@ -55297,14 +55350,21 @@ Func_3cd3a:
 
 ; reads player's current mon's HP into W_PLAYERMONCURHP
 ReadPlayerMonCurHPAndStatus:
-    ld a,[wPlayerMonNumber] ; $cc2f
-    ld hl,W_PARTYMON1_HP ; $d16c
+    ld a,[wPlayerMonNumber]
+    ld hl,W_PARTYMON1_HP
     ld bc,W_PARTYMON2DATA - W_PARTYMON1DATA
     call AddNTimes
     ld d,h
     ld e,l
-    ld hl,W_PLAYERMONCURHP ; $d015
-    ld bc,$4               ; 2 bytes HP,1 byte unknown (unused?),1 byte status
+    push de
+    ld de,W_PARTYMON1_MAXHP-W_PARTYMON1_HP
+    add hl,de
+    ld de,W_PLAYERMONCURHP
+    call GetPlayerMaxCurrentHP
+    ld h,d
+    ld l,e
+    ld bc,4 ; 2 bytes HP,1 byte unknown (unused?),1 byte status
+    pop de
     jp CopyData
 
 DrawPlayerHUDAndHPBar:
@@ -55903,9 +55963,7 @@ UnnamedText_3d1f5:
     TX_FAR _UnnamedText_3d1f5
     db "@"
 
-SECTION "Func_3d1fa",ROMX[$51fa],BANK[$f]
-
-Func_3d1fa: ; 3d1fa (f:51fa)
+Func_3d1fa:
     call LoadScreenTilesFromBuffer1
     ld a,$3
     ld [wCurrentMenuItem],a ; $cc26
@@ -63062,6 +63120,27 @@ PrintEmptyString:
     jp PrintText
 .text
     db "@"
+
+GetPlayerMaxCurrentHP:
+    ld a,[de]
+    ld b,a
+    ld a,[hl]
+    sub b
+    jr c,.CutCurrent
+    inc hl
+    inc de
+    ld a,[de]
+    ld b,a
+    ld a,[hl]
+    sub b
+    dec hl
+    dec de
+    jr nc,.DontCutCurrent
+.CutCurrent
+    ld d,h
+    ld e,l
+.DontCutCurrent
+    ret
 
 SECTION "bank10",ROMX,BANK[$10]
 
@@ -82338,7 +82417,7 @@ CopyInfoFromMonPartyToBattle:
     call CopyData
     pop hl
     ld a,[W_PLAYERBATTSTATUS3]
-    bit 3,a ; is the mon transformed?
+    bit TRANSFORMED,a ; is the mon transformed?
     jr nz,.recalcStatChanges
 ; the mon is not transformed, so update the unmodified stats
     ld de,$cd0f ; PlayerMonUnmodifiedLevel

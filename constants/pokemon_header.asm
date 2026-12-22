@@ -5280,10 +5280,10 @@ LaprasBaseStats:
 
 DittoBaseStats:
     db DITTO ; mon id
-    db 48 ; base hp
-    db 48 ; base attack
+    db 80 ; base hp (+32)
+    db 24 ; base attack (-24)
     db 48 ; base defense
-    db 48 ; base speed
+    db 60 ; base speed (+12)
     db 48 ; base special
 
     db RUBBER ; species type 1

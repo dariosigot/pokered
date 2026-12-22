@@ -3474,12 +3474,18 @@ LAPRAS_Learnset:
 ; ──────────────────────────────────────────────────────────────────────
 DITTO_Learnset:
     db  1,TRANSFORM
+    db  5,DEFENSE_CURL
     db 10,MINIMIZE
-    db 20,CONVERSION
+    db 15,CONVERSION
+    db 20,REFLECT
+    db 25,LIGHT_SCREEN
     db 30,MIMIC
+    db 35,REST
     db 40,MIRROR_MOVE
+    db 45,SOFTBOILED
     db 50,METRONOME
-    db 60,SUBSTITUTE
+    db 55,SUBSTITUTE
+    db 60,LOVELY_KISS
     db 0
 ; ──────────────────────────────────────────────────────────────────────
 EEVEE_Learnset:
