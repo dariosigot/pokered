@@ -23708,16 +23708,18 @@ ItemUseBall:
 
 .HandleBackupAfterBallCatch
     ld hl,W_ENEMYBATTSTATUS3
-    bit 3,[hl]
+    bit TRANSFORMED,[hl]
     jr nz,.justTransformed
-    set 3,[hl]
+    set TRANSFORMED,[hl]
     call BackupMoves
     call BackupPP
-    ld hl,$cceb
-    ld a,[W_ENEMYMONATKDEFIV]
+    ld hl,$ccea ; TransformedEnemyMonOriginalLevel
+    ld a,[W_ENEMYMONLEVEL]
     ld [hli],a
+    ld a,[W_ENEMYMONATKDEFIV]
+    ld [hli],a ; TransformedEnemyMonOriginalDVs
     ld a,[W_ENEMYMONSPDSPCIV]
-    ld [hl],a
+    ld [hl],a ; TransformedEnemyMonOriginalDVs+1
 .justTransformed
     ld a,[W_ENEMYMONENERGY]   ; Backup Current Energy
     ld [wBackupEnemyEnergy],a ; ...
@@ -52818,7 +52820,7 @@ TransformEffect_:
     pop de
     ld a,[W_ENEMYBATTSTATUS1]
 .done
-    bit 6,a ; invulnerable
+    bit INVULNERABLE,a
     jp nz,.attackMissed
     push hl
     ld a,[H_WHOSETURN] ; $FF00+$f3
@@ -52829,7 +52831,7 @@ TransformEffect_:
 .skipResetLastMove
     jr z,.SkipBackupMoves
     ld a,[W_ENEMYBATTSTATUS3]
-    bit 3,a ; Pokemon is Just Transformed
+    bit TRANSFORMED,a ; Pokemon is Just Transformed
     jr nz,.SkipBackupMoves
     ; Backup Moves & PP
     push hl
@@ -52845,9 +52847,9 @@ TransformEffect_:
     pop de
     pop hl
 .SkipBackupMoves
-    ld a,[hl]
+    ld a,[hli]
     ld [de],a
-    ld bc,$6
+    ld bc,5
     add hl,bc
     inc de
     inc de
@@ -52855,45 +52857,44 @@ TransformEffect_:
     inc de
     inc de
     inc de
-    ; Handle Alternate Form Index
-    ld a,[hli]
-    ld [de],a
-    inc de
-    dec bc
+    inc bc
     call CopyData
-    ld a,[H_WHOSETURN] ; $FF00+$f3
+    ld a,[H_WHOSETURN]
     and a
-    push af
     ld bc,W_PLAYERBATTSTATUS3
     jr z,.SkipBackupDV
     ld bc,W_ENEMYBATTSTATUS3
     ld a,[bc]
-    bit 3,a ; Pokemon is Just Transformed
+    bit TRANSFORMED,a ; Pokemon is Just Transformed
     jr nz,.SkipBackupDV
-    push de
     ; Backup IV
     ld a,[de]
-    ld [$cceb],a
+    ld [$cceb],a ; TransformedEnemyMonOriginalDVs
     inc de
     ld a,[de]
-    ld [$ccec],a
-    pop de
+    ld [$ccec],a ; TransformedEnemyMonOriginalDVs+1
+    inc de
+    ld a,[de]
+    ld [$ccea],a ; TransformedEnemyMonOriginalLevel
+    dec de
+    dec de
 .SkipBackupDV
     ld a,[bc]
-    set 3,a ; Set Transformed
+    set TRANSFORMED,a ; Set Transformed
     ld [bc],a
 ; ───────────────────────── Conflict with Disable Start
-    pop af ;get the saved turn result
+    ld a,[H_WHOSETURN]
+    and a
     jr nz, .undo_enemy_disable
 .undo_player_disable
     xor a
-    ld [W_PLAYERDISABLEDMOVE], a
-    ld [$ccee], a
+    ld [W_PLAYERDISABLEDMOVE],a
+    ld [$ccee],a
     jr .undo_disable_end
 .undo_enemy_disable
     xor a
-    ld [W_ENEMYDISABLEDMOVE], a
-    ld [$ccef], a
+    ld [W_ENEMYDISABLEDMOVE],a
+    ld [$ccef],a
 .undo_disable_end
 ; ───────────────────────── Conflict with Disable End
     ld a,[hli]
@@ -52902,10 +52903,11 @@ TransformEffect_:
     ld a,[hli]
     ld [de],a
     inc de
-    inc hl
-    inc hl
-    inc hl
+    ld a,[hli]
+    ld [de],a
     inc de
+    inc hl
+    inc hl
     inc de
     inc de
 
@@ -52933,9 +52935,9 @@ TransformEffect_:
     ld hl,$cd26 ; EnemyMonUnmodifiedAttack
     ld de,$cd12 ; PlayerMonUnmodifiedAttack
     call Func_3bb7d
-    ld hl,wEnemyMonStatMods ; $cd2e
-    ld de,wPlayerMonStatMods ; $cd1a
-    call Func_3bb7d
+    ;ld hl,wEnemyMonStatMods ; $cd2e
+    ;ld de,wPlayerMonStatMods ; $cd1a
+    ;call Func_3bb7d
 
     BANKSWITCH CalculateNewStatsAndApplyBoostPenalties
 
@@ -59834,33 +59836,38 @@ LoadEnemyMonData:
     ld [$cfe5],a
     ld [$d0b5],a
     call LoadEnemyMonData_GetAlternateMonHeader ; call GetMonHeader ; ~DONE:Shiny
-    ld a,[W_ENEMYBATTSTATUS3] ; $d069
-    bit 3,a
-    ld hl,$cceb
+    ld a,[W_ENEMYBATTSTATUS3]
+    bit TRANSFORMED,a
+    ld hl,$ccea ; TransformedEnemyMonOriginalLevel
     ld a,[hli]
-    ld b,[hl]
+    ld d,a
+    ld a,[hli] ; TransformedEnemyMonOriginalDVs
+    ld b,[hl] ; TransformedEnemyMonOriginalDVs+1
     jr nz,.storeDVs
-    ld a,[W_ISINBATTLE] ; $d057
+    ld a,[W_ISINBATTLE]
     cp $2
     call z,GetEnemyIV
     call nz,ForceShinyOrRandom ; call GenRandomInBattle ; ~DONE:Shiny
+    ld hl,W_CURENEMYLVL
+    ld d,[hl]
 .storeDVs
     ld hl,W_ENEMYMONATKDEFIV
     ld [hli],a
     ld [hl],b
-    ld de,W_ENEMYMONLEVEL ; $cff3
-    ld a,[W_CURENEMYLVL] ; $d127
+    ld a,d
+    ld [W_CURENEMYLVL],a
+    ld de,W_ENEMYMONLEVEL
     ld [de],a
     inc de
     call LoadEnemyMonData_CalcStats ; call CalcStats
-    ld a,[W_ISINBATTLE] ; $d057
+    ld a,[W_ISINBATTLE]
     cp $2
     jr z,.copyHPAndStatusFromPartyData
-    ld a,[W_ENEMYBATTSTATUS3] ; $d069
+    ld a,[W_ENEMYBATTSTATUS3]
     bit 3,a
     jr nz,.copyTypes
-    ld hl,W_ENEMYMONCURHP ; $cfe6
-    ld a,[W_ENEMYMONMAXHP] ; $cff4
+    ld hl,W_ENEMYMONCURHP
+    ld a,[W_ENEMYMONMAXHP]
     ld [hli],a
     ld a,[W_ENEMYMONMAXHP+1]
     ld [hli],a
@@ -143301,7 +143308,7 @@ _CheckNotEscapeWildPokemon:
     ld hl,W_ENEMYMONATKDEFIV
     ld bc,W_ENEMYMONALTFORM-W_ENEMYMONATKDEFIV
     jr z,.NotTransformed
-    ld hl,$cceb
+    ld hl,$cceb ; TransformedEnemyMonOriginalDVs
     ld bc,wBackupEnemyAltForm-$cceb
 .NotTransformed
     call SetTempInfoForShinyAndGender ; 08
